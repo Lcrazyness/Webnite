@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, it } from 'vitest';
-import combat from '../../config/combat.json' with { type: 'json' };
+import guns from '../../config/weapons.json' with { type: 'json' };
 import { Health } from '../../shared/rules/health.js';
 import { emptyCommand } from '../../shared/rules/player.js';
 import { Duel } from '../../shared/rules/duel.js';
@@ -45,7 +45,7 @@ describe('rivet gun', () => {
     expect(one.weapon.ammo).toBe(0);
     expect(one.weapon.reloading).toBe(true);
     a.fire = false;
-    run(combat.rivet.reloadSeconds);
+    run(guns.types.rivet.reloadSeconds);
     expect(one.weapon.ammo).toBe(30);
   });
   it('hits where it is aimed, and heads take half as much again', () => {

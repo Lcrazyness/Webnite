@@ -12,6 +12,8 @@ export const SALVAGERS = {
   tobin: 'Tobin Lund',
 };
 
+/** Skin tones, so outfit colours never change a face. */
+const SKINS = { odile: ['#C98B5E', '#B4714A'], bartholomew: ['#D9A27E', '#C57F61'], juno: ['#7C4A33', '#643827'], tobin: ['#EBBE98', '#DA9576'] };
 const sources = new Map();
 
 /** @param {string} name @param {THREE.LoadingManager} [manager] */
@@ -23,9 +25,9 @@ export async function loadSalvager(name, manager) {
 }
 
 /** @returns {{model: THREE.Object3D, setFade: (k: number) => void}} */
-export function createSalvager(name) {
+export function createSalvager(name, style = null) {
   const model = clone(sources.get(name));
-  const material = toonMaterial({ character: true });
+  const material = toonMaterial({ character: true, style: style ? { ...style, skins: SKINS[name] } : null });
   const ink = outlineMaterial({ fade: material.userData.fade });
   const skins = [];
   model.traverse((o) => { if (o.isSkinnedMesh) skins.push(o); });

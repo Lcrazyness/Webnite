@@ -1,28 +1,51 @@
-// Player settings, saved in the browser when storage is allowed.
-const KEY = 'webnite.settings';
+// Player settings and the one save file, kept in the browser when storage is allowed.
+import { cleanProfile } from '../../shared/rules/profile.js';
+
+const KEY = 'webnite.settings', PROFILE = 'webnite.profile', OLD = 'webnite.progress';
+
+/** Every action and its default key. Actions in different groups may share a key. */
+export const KEYS = {
+  Move: { forward: ['KeyW', 'Move forward'], back: ['KeyS', 'Move back'], left: ['KeyA', 'Move left'], right: ['KeyD', 'Move right'], sprint: ['ShiftLeft', 'Sprint'], jump: ['Space', 'Jump, climb, open glider'], crouch: ['KeyC', 'Crouch, slide, dive'] },
+  Fight: { reload: ['KeyR', 'Reload'], use: ['KeyE', 'Pick up, open, revive'], slot0: ['Digit1', 'Pickaxe'], slot1: ['Digit2', 'Slot 1'], slot2: ['Digit3', 'Slot 2'], slot3: ['Digit4', 'Slot 3'], slot4: ['Digit5', 'Slot 4'], slot5: ['Digit6', 'Slot 5'], shoulder: ['KeyK', 'Swap shoulder'] },
+  Build: { wall: ['KeyQ', 'Wall'], ramp: ['KeyF', 'Ramp'], floor: ['KeyG', 'Floor'], roof: ['KeyV', 'Roof'], turn: ['KeyR', 'Turn piece'], material: ['KeyX', 'Change material'], edit: ['KeyT', 'Edit the piece you look at'] },
+  Other: { map: ['KeyM', 'Map'], bag: ['Tab', 'Inventory'], emote: ['KeyB', 'Emote wheel'], ping: ['KeyP', 'Ping'] },
+  'Duel and training': { grapple: ['KeyQ', 'Grapple'], reset: ['KeyT', 'Back to start'] },
+};
+export const ACTIONS = Object.assign({}, ...Object.values(KEYS));
+
 const DEFAULTS = {
-  salvager: 'odile', start: 'harbor', mode: 'casual', foe: 'any', bestSwing: 0, bestDive: 0, fieldOfView: 70, sensitivity: 1, aimSensitivity: 0.7, invertLook: false,
-  toggleCrouch: false, toggleAim: false, cameraShake: 1, resolution: 1,
+  start: 'harbor', mode: 'solo', foe: 'any', bestSwing: 0, bestDive: 0, fieldOfView: 80, sensitivity: 1, aimSensitivity: 0.7, scopeSensitivity: 0.45, invertLook: false,
+  toggleCrouch: false, toggleAim: false, toggleSprint: false, cameraShake: 1, resolution: 1, shadows: 2, showFps: false, hudScale: 1, damageNumbers: true, autoPickup: false,
+  master: 0.8, effects: 0.9, music: 0.45, interface: 0.7, keys: {},
 };
 
-function read() {
-  try { return JSON.parse(localStorage.getItem(KEY)) ?? {}; } catch { return {}; }
-}
+function read(key) { try { return JSON.parse(localStorage.getItem(key)) ?? {}; } catch { return {}; } }
+function write(key, value) { try { localStorage.setItem(key, JSON.stringify(value)); } catch { /* Kept for this visit only. */ } }
 
 function clean(saved) {
-  const out = { ...DEFAULTS };
-  for (const k in DEFAULTS) if (typeof saved[k] === typeof DEFAULTS[k] && !Number.isNaN(saved[k])) out[k] = saved[k];
+  const out = structuredClone(DEFAULTS);
+  for (const k in DEFAULTS) if (k !== 'keys' && typeof saved[k] === typeof DEFAULTS[k] && !Number.isNaN(saved[k])) out[k] = saved[k];
+  if (saved.keys && typeof saved.keys === 'object') for (const a in saved.keys) if (ACTIONS[a] && typeof saved.keys[a] === 'string') out.keys[a] = saved.keys[a];
   return out;
 }
 
-export const settings = clean(read());
-if (matchMedia('(prefers-reduced-motion: reduce)').matches && read().cameraShake === undefined) settings.cameraShake = 0;
-
-export function saveSettings() {
-  try { localStorage.setItem(KEY, JSON.stringify(settings)); } catch { /* The game works without saving. */ }
+export const settings = clean(read(KEY));
+if (matchMedia('(prefers-reduced-motion: reduce)').matches && read(KEY).cameraShake === undefined) settings.cameraShake = 0;
+export const saveSettings = () => write(KEY, settings);
+export const keyOf = (action) => settings.keys[action] ?? ACTIONS[action]?.[0];
+/** A key's name as printed on it. */
+export function keyName(code = '') {
+  return { Space: 'Space', ShiftLeft: 'Shift', ShiftRight: 'R Shift', ControlLeft: 'Ctrl', AltLeft: 'Alt', Tab: 'Tab', ArrowUp: '↑', ArrowDown: '↓', ArrowLeft: '←', ArrowRight: '→', Backquote: '`', Minus: '-', Equal: '=', Comma: ',', Period: '.', Slash: '/', Mouse1: 'Middle', Mouse3: 'Mouse 4', Mouse4: 'Mouse 5' }[code] ?? code.replace(/^Key|^Digit/, '').replace('Numpad', 'Num ');
 }
+/** Bind a key. Another action in the same group that used it swaps over. */
+export function bind(action, code) {
+  const group = Object.values(KEYS).find((g) => g[action]), other = Object.keys(group).find((a) => a !== action && keyOf(a) === code), was = keyOf(action);
+  if (other) settings.keys[other] = was;
+  settings.keys[action] = code;
+  saveSettings();
+}
+export function resetSettings() { Object.assign(settings, structuredClone(DEFAULTS), { bestSwing: settings.bestSwing, bestDive: settings.bestDive }); saveSettings(); }
 
-/** Level and rank live beside the settings. A ranked duel left unfinished is remembered. */
-const PROGRESS = 'webnite.progress';
-export function readProgress() { try { return JSON.parse(localStorage.getItem(PROGRESS)) ?? {}; } catch { return {}; } }
-export function writeProgress(progress) { try { localStorage.setItem(PROGRESS, JSON.stringify(progress)); } catch { /* Kept for this visit only. */ } }
+/** The save file. Progress from before the battle royale moves in once. */
+export function readProfile() { const saved = read(PROFILE); if (!saved.version) saved.progress = read(OLD); return cleanProfile(saved); }
+export const writeProfile = (profile) => write(PROFILE, profile);

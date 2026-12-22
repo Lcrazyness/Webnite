@@ -1,0 +1,164 @@
+// Draws the island: painted ground, thousands of parts in a handful of draw calls, and what breaks.
+import * as THREE from 'three';
+import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
+import { noise, SIZE, N, CELL, HALF } from '../../shared/world/island/terrain.js';
+import { createRandom } from '../../shared/sim/random.js';
+import { toonMaterial } from './toon.js';
+
+const PX = 1024, C = (hex) => { const n = parseInt(hex.slice(1), 16); return [n >> 16, (n >> 8) & 255, n & 255]; };
+const GRASS = [C('#6FBF4B'), C('#5FB045'), C('#83CC58')], SAND = C('#EBD9A0'), WET = C('#CDBB86'), ROCK = C('#9A9C98'), CLIFF = C('#7F8486'), ROAD = C('#C9AE84'), EDGE = C('#A98F68'), PAVE = C('#B9BDBC'), DIRT = C('#B4935E'), SNOW = C('#F2F6F8'), DEEP = C('#2C86B5'), SHALLOW = C('#56BFD6'), SEA = C('#1F6A9A');
+const PAVED = new Set(['clockwork', 'gutter', 'docks', 'ruins']);
+const mix = (a, b, k) => [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k];
+
+/** One painting of the ground. The terrain wears it, and the map is made from it. */
+function paintGround(terrain, places) {
+  const out = new Uint8Array(PX * PX * 4), step = SIZE / PX;
+  // Roads are slow to measure, so do it on a coarser grid and blend.
+  const R = 512, road = new Float32Array(R * R);
+  for (let j = 0; j < R; j++) for (let i = 0; i < R; i++) { const x = (i + 0.5) * (SIZE / R) - HALF, z = (j + 0.5) * (SIZE / R) - HALF; road[j * R + i] = terrain.at(x, z) > 0.5 ? terrain.road(x, z) : 0; }
+  for (let j = 0; j < PX; j++) for (let i = 0; i < PX; i++) {
+    const x = (i + 0.5) * step - HALF, z = (j + 0.5) * step - HALF, y = terrain.at(x, z), slope = y > 0 ? terrain.slope(x, z) : 0;
+    const n = noise(x / 22, z / 22), fine = noise(x / 3.1 + 40, z / 3.1), tone = n * 0.6 + fine * 0.4;
+    let c = tone < 0.42 ? GRASS[1] : tone > 0.62 ? GRASS[2] : GRASS[0];
+    if (y > 27) c = mix(c, SNOW, Math.min(1, (y - 27) / 5 + fine * 0.6 - 0.3) > 0.5 ? 1 : 0);
+    if (slope > 0.62) c = fine > 0.5 ? ROCK : CLIFF;
+    if (y < 2.2 + fine * 0.9) c = y < 0.35 ? WET : SAND;
+    for (const p of places) { const d = Math.hypot(x - p.x, z - p.z); if (d < p.r - 3 + fine * 6 && slope < 0.5 && y > 1.4) c = PAVED.has(p.id) ? (((Math.floor(x / 4) + Math.floor(z / 4)) & 1) ? PAVE : mix(PAVE, [255, 255, 255], 0.09)) : p.id === 'barrow' && fine > 0.45 ? DIRT : p.id === 'ribs' ? SAND : c; }
+    const u = Math.min(R - 1.001, Math.max(0, (i + 0.5) / 2 - 0.5)), v = Math.min(R - 1.001, Math.max(0, (j + 0.5) / 2 - 0.5)), a = Math.floor(u), b = Math.floor(v), fu = u - a, fv = v - b, o = b * R + a;
+    const w = (road[o] * (1 - fu) + road[o + 1] * fu) * (1 - fv) + (road[o + R] * (1 - fu) + road[o + R + 1] * fu) * fv;
+    if (w > 0.3 && y > 0.8) c = w > 0.55 ? ROAD : EDGE;
+    const k = (j * PX + i) * 4;
+    out[k] = c[0]; out[k + 1] = c[1]; out[k + 2] = c[2]; out[k + 3] = 255;
+  }
+  return out;
+}
+
+/** The map picture: the ground from above with shading, water and roofs. North (+Z) is up and east (-X) is right. */
+function paintMap(island, ground) {
+  const canvas = document.createElement('canvas'), S = 1024;
+  canvas.width = canvas.height = S;
+  const g = canvas.getContext('2d'), image = g.createImageData(S, S), { terrain } = island;
+  for (let j = 0; j < S; j++) for (let i = 0; i < S; i++) {
+    const x = HALF - (i + 0.5) * (SIZE / S), z = HALF - (j + 0.5) * (SIZE / S), y = terrain.at(x, z), k = (j * S + i) * 4;
+    const px = Math.min(PX - 1, Math.floor(((x + HALF) / SIZE) * PX)), pz = Math.min(PX - 1, Math.floor(((z + HALF) / SIZE) * PX)), o = (pz * PX + px) * 4;
+    const light = 1 + (terrain.at(x + 2, z - 2) - y) * 0.09;
+    const c = y < 0 ? (y > -1.6 ? SHALLOW : y > -4.5 ? DEEP : SEA) : [ground[o] * light, ground[o + 1] * light, ground[o + 2] * light];
+    image.data[k] = c[0]; image.data[k + 1] = c[1]; image.data[k + 2] = c[2]; image.data[k + 3] = 255;
+  }
+  g.putImageData(image, 0, 0);
+  const s = S / SIZE;
+  for (const p of island.parts) {
+    if (p.shape === 'cone' || p.shape === 'blob') { g.fillStyle = p.color; g.beginPath(); g.arc((HALF - p.at[0]) * s, (HALF - p.at[2]) * s, p.size[0] * 0.42 * s, 0, 7); g.fill(); continue; }
+    if (p.size[0] * p.size[2] < 9 || p.shape === 'trunk' || p.at[2] < -HALF) continue;
+    g.save(); g.translate((HALF - p.at[0]) * s, (HALF - p.at[2]) * s); g.rotate(p.yaw); g.fillStyle = p.color; g.strokeStyle = 'rgba(15,30,45,.55)'; g.lineWidth = 0.8;
+    g.fillRect((-p.size[0] / 2) * s, (-p.size[2] / 2) * s, p.size[0] * s, p.size[2] * s);
+    if (p.shape === 'wedge') g.strokeRect((-p.size[0] / 2) * s, (-p.size[2] / 2) * s, p.size[0] * s, p.size[2] * s);
+    g.restore();
+  }
+  return canvas;
+}
+
+function terrainMesh(terrain, texture) {
+  const group = new THREE.Group(), material = toonMaterial(), K = 40; // 4 x 4 pieces, so what is behind you is skipped.
+  material.map = texture;
+  for (let cj = 0; cj < N; cj += K) for (let ci = 0; ci < N; ci += K) {
+    const at = [], uv = [], normal = [], index = [], V = K + 1;
+    for (let j = 0; j <= K; j++) for (let i = 0; i <= K; i++) {
+      const x = (ci + i) * CELL - HALF, z = (cj + j) * CELL - HALF, y = terrain.at(x, z), a = terrain.at(x + 2, z) - terrain.at(x - 2, z), b = terrain.at(x, z + 2) - terrain.at(x, z - 2), l = Math.hypot(a, 4, b);
+      at.push(x, y, z); uv.push((ci + i) / N, (cj + j) / N); normal.push(-a / l, 4 / l, -b / l);
+      if (i < K && j < K) { const o = j * V + i; index.push(o, o + V, o + 1, o + 1, o + V, o + V + 1); }
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(at, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setAttribute('normal', new THREE.Float32BufferAttribute(normal, 3));
+    g.setAttribute('color', new THREE.Float32BufferAttribute(new Float32Array(at.length).fill(1), 3)); g.setIndex(index);
+    const mesh = new THREE.Mesh(g, material);
+    mesh.receiveShadow = true;
+    group.add(mesh);
+  }
+  return group;
+}
+
+/** Unit shapes, a little darker at the foot so things sit on the ground. */
+function unit(shape) {
+  let g;
+  if (shape === 'box') g = new THREE.BoxGeometry(1, 1, 1);
+  else if (shape === 'cylinder') g = new THREE.CylinderGeometry(0.5, 0.5, 1, 14);
+  else if (shape === 'trunk') g = new THREE.CylinderGeometry(0.36, 0.5, 1, 7, 1, true);
+  else if (shape === 'cone') g = new THREE.ConeGeometry(0.5, 1, 9);
+  else if (shape === 'spire') g = new THREE.ConeGeometry(0.5, 1, 12);
+  else if (shape === 'blob') { g = mergeVertices(new THREE.IcosahedronGeometry(0.5, 1).deleteAttribute('uv').deleteAttribute('normal')); g.computeVertexNormals(); } else if (shape === 'rock') { g = new THREE.IcosahedronGeometry(0.5, 1); const p = g.attributes.position; for (let i = 0; i < p.count; i++) { const k = 0.82 + 0.3 * Math.abs(Math.sin(p.getX(i) * 9 + p.getY(i) * 13 + p.getZ(i) * 7)); p.setXYZ(i, p.getX(i) * k, p.getY(i) * k, p.getZ(i) * k); } g.computeVertexNormals(); } else if (shape === 'wedge') {
+    const v = [[-0.5, -0.5, -0.5], [0.5, -0.5, -0.5], [-0.5, -0.5, 0.5], [0.5, -0.5, 0.5], [0, 0.5, -0.5], [0, 0.5, 0.5]], f = [[0, 2, 5], [0, 5, 4], [1, 4, 5], [1, 5, 3], [0, 4, 1], [2, 3, 5], [0, 1, 3], [0, 3, 2]];
+    g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(f.flat().flatMap((i) => v[i]), 3)); g.computeVertexNormals();
+  }
+  const p = g.attributes.position, tint = new Float32Array(p.count * 3), low = shape === 'blob' || shape === 'cone' ? 0.72 : shape === 'box' ? 0.86 : 0.78;
+  for (let i = 0; i < p.count; i++) tint.fill(low + (1 - low) * (p.getY(i) + 0.5) + (shape === 'blob' || shape === 'cone' ? 0.08 : 0), i * 3, i * 3 + 3);
+  g.setAttribute('color', new THREE.BufferAttribute(tint, 3));
+  return g;
+}
+
+/** Heaps of white puffs high over the sea and the island. */
+function clouds() {
+  const random = createRandom(411), bits = [], g = new THREE.IcosahedronGeometry(1, 2), m = new THREE.Matrix4(), q = new THREE.Quaternion(), c = new THREE.Color();
+  for (let i = 0; i < 26; i++) {
+    const a = (i / 26) * Math.PI * 2 + random() * 0.4, r = 230 + random() * 330, y = 165 + random() * 70, w = 14 + random() * 20;
+    for (let k = 0; k < 6; k++) { const s = w * (0.45 + random() * 0.5); bits.push([Math.sin(a) * r + (k - 2.5) * w * 0.62, y + random() * w * 0.2, Math.cos(a) * r + (random() - 0.5) * w, s]); }
+  }
+  const mesh = new THREE.InstancedMesh(g, new THREE.ShaderMaterial({ fog: false, vertexShader: 'varying float h; void main() { h = normalize(mat3(instanceMatrix) * normal).y; gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(position, 1.0); }', fragmentShader: 'varying float h; void main() { gl_FragColor = vec4(mix(vec3(0.62, 0.8, 0.95), vec3(1.0), smoothstep(-0.7, 0.35, h)), 1.0);\n#include <colorspace_fragment>\n}' }), bits.length);
+  bits.forEach(([x, y, z, s], i) => mesh.setMatrixAt(i, m.compose(new THREE.Vector3(x, y, z), q, new THREE.Vector3(s, s * 0.5, s * 0.8))));
+  mesh.frustumCulled = false;
+  return mesh;
+}
+
+export class IslandView {
+  constructor(island) {
+    this.island = island;
+    this.group = new THREE.Group();
+    const ground = paintGround(island.terrain, island.places), texture = new THREE.DataTexture(ground, PX, PX, THREE.RGBAFormat);
+    texture.colorSpace = THREE.SRGBColorSpace; texture.minFilter = THREE.LinearMipmapLinearFilter; texture.magFilter = THREE.LinearFilter; texture.generateMipmaps = true; texture.anisotropy = 4; texture.needsUpdate = true;
+    this.map = paintMap(island, ground);
+    this.group.add(terrainMesh(island.terrain, texture));
+    const material = toonMaterial(), leaves = toonMaterial(), m = new THREE.Matrix4(), e = new THREE.Euler(0, 0, 0, 'YXZ'), q = new THREE.Quaternion(), color = new THREE.Color();
+    this.sway = { value: 0 };
+    this.slots = [];
+    const by = Map.groupBy(island.parts.map((p, i) => [p, i]), ([p]) => p.shape);
+    this.meshes = [...by].map(([shape, list]) => {
+      const soft = shape === 'blob' || shape === 'cone', mesh = new THREE.InstancedMesh(unit(shape), soft ? leaves : material, list.length);
+      list.forEach(([p, i], n) => {
+        const lift = p.shape === 'box' ? 1.0004 + (i % 7) * 0.0006 : 1; // A hair of difference stops coplanar faces from flickering.
+        m.compose(new THREE.Vector3(...p.at), q.setFromEuler(e.set(p.pitch, p.yaw, 0)), new THREE.Vector3(p.size[0] * lift, p.size[1] * lift, p.size[2] * lift));
+        mesh.setMatrixAt(n, m); mesh.setColorAt(n, color.set(p.color));
+        this.slots[i] = [mesh, n, m.clone()];
+      });
+      mesh.castShadow = mesh.receiveShadow = true;
+      mesh.frustumCulled = false;
+      this.group.add(mesh);
+      return mesh;
+    });
+    this.shaking = [];
+    this.group.add(this.clouds = clouds());
+  }
+
+  /** Put everything back for a new match. */
+  reset() { this.shaking = []; for (const [mesh, n, m] of this.slots) mesh.setMatrixAt(n, m); for (const mesh of this.meshes) mesh.instanceMatrix.needsUpdate = true; }
+
+  /** A hit: the whole object wobbles. */
+  shake(thing) { const s = this.shaking.find((x) => x.thing === thing); if (s) s.life = 0.25; else if (this.shaking.length < 12) this.shaking.push({ thing, life: 0.25 }); }
+
+  remove(thing) {
+    this.shaking = this.shaking.filter((s) => s.thing !== thing);
+    const none = new THREE.Matrix4().makeScale(0, 0, 0);
+    for (const i of this.island.things[thing.index].parts) { const [mesh, n] = this.slots[i]; mesh.setMatrixAt(n, none); mesh.instanceMatrix.needsUpdate = true; }
+  }
+
+  update(dt) {
+    this.clouds.visible = true; this.clouds.rotation.y += dt * 0.0025;
+    const m = new THREE.Matrix4(), t = new THREE.Matrix4();
+    this.shaking = this.shaking.filter((s) => {
+      s.life -= dt;
+      const k = Math.max(0, s.life) * 0.35, a = Math.sin(s.life * 70) * k;
+      t.makeTranslation(a, 0, a * 0.6);
+      for (const i of this.island.things[s.thing.index].parts) { const [mesh, n, base] = this.slots[i]; mesh.setMatrixAt(n, m.multiplyMatrices(t, base)); mesh.instanceMatrix.needsUpdate = true; }
+      return s.life > 0;
+    });
+  }
+}

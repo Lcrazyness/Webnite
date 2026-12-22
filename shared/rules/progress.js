@@ -36,18 +36,26 @@ export function botSkill(progress, ranked) {
 
 export const tierOf = (s) => tiers.find((t) => s <= t.to)?.name ?? tiers.at(-1).name;
 
+/** Add experience, going up as many levels as it is worth. */
+export function addXp(progress, gain) {
+  const next = { ...progress, xp: progress.xp + gain };
+  while (next.level < levels.most && next.xp >= needed(next.level)) { next.xp -= needed(next.level); next.level++; }
+  if (next.level >= levels.most) next.xp = Math.min(next.xp, needed(next.level) - 1);
+  return next;
+}
+
+/** Move rank points, never below nothing or above the top. */
+export const movePoints = (progress, change) => ({ ...progress, points: clamp(progress.points + change, 0, TOP) });
+
 /**
  * Apply a finished duel. Leaving a ranked duel early counts as a loss.
  * @param {{won: boolean, ranked: boolean, damage: number, roundsWon: number, roundsLost: number}} result
  */
 export function applyResult(progress, result) {
-  const next = { ...progress };
   let gain = (result.won ? xp.win : xp.loss) + Math.min(xp.mostDamage, result.damage * xp.perDamage);
   if (result.ranked) gain *= xp.rankedShare;
   gain = Math.round(gain);
-  next.xp += gain;
-  while (next.level < levels.most && next.xp >= needed(next.level)) { next.xp -= needed(next.level); next.level++; }
-  if (next.level >= levels.most) next.xp = Math.min(next.xp, needed(next.level) - 1);
+  const next = addXp(progress, gain);
   if (result.won) next.wins++; else next.losses++;
   if (result.ranked) {
     const clean = result.won ? result.roundsLost === 0 : result.roundsWon === 0;

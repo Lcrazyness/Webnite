@@ -4,13 +4,13 @@ import * as THREE from 'three';
 const DROPS = 72, RINGS = 8;
 
 export class Water {
-  constructor(height) {
+  constructor(height, { size = 420, z = 40, bright = false } = {}) {
     this.height = height;
     this.group = new THREE.Group();
     this.time = { value: 0 };
     const material = new THREE.ShaderMaterial({
       transparent: true, side: THREE.DoubleSide, fog: true, depthWrite: false,
-      uniforms: { ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), uTime: this.time },
+      uniforms: { ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), uTime: this.time, uBright: { value: bright ? 1 : 0 } },
       vertexShader: /* glsl */`
         #include <common>
         #include <fog_pars_vertex>
@@ -26,7 +26,7 @@ export class Water {
         #include <common>
         #include <fog_pars_fragment>
         varying vec3 vAt;
-        uniform float uTime;
+        uniform float uTime, uBright;
         float hash(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
         float noise(vec2 p) {
           vec2 i = floor(p), f = fract(p);
@@ -40,6 +40,7 @@ export class Water {
           vec3 toEye = cameraPosition - vAt;
           float away = length(toEye), slope = abs(toEye.y) / max(away, 0.001);
           vec3 deep = vec3(0.012, 0.085, 0.115), body = vec3(0.022, 0.150, 0.185), pale = vec3(0.075, 0.300, 0.330), foam = vec3(0.70, 0.72, 0.62);
+          deep = mix(deep, vec3(0.018, 0.21, 0.44), uBright); body = mix(body, vec3(0.03, 0.30, 0.56), uBright); pale = mix(pale, vec3(0.16, 0.62, 0.82), uBright); foam = mix(foam, vec3(0.9, 0.97, 1.0), uBright);
           vec3 c = swell < 0.42 ? deep : body;
           // Thin crest lines, like cuts in a printing block. They fade before they can shimmer.
           float line = abs(swell - 0.56), width = 0.012 + fwidth(swell) * 0.5;
@@ -53,8 +54,8 @@ export class Water {
           #include <fog_fragment>
         }`,
     });
-    const sheet = new THREE.Mesh(new THREE.PlaneGeometry(420, 420).rotateX(-Math.PI / 2), material);
-    sheet.position.set(0, height, 40);
+    const sheet = new THREE.Mesh(new THREE.PlaneGeometry(size, size).rotateX(-Math.PI / 2), material);
+    sheet.position.set(0, height, z);
     sheet.renderOrder = 5;
     this.group.add(sheet);
 

@@ -172,7 +172,7 @@ export class Fighter {
     this.hop -= dt;
     command.jump = this.hop > 0;
 
-    command.reload = !fighting && player.weapon.ammo < config.rivet.magazine * 0.5 && senses.age > 0.8;
+    command.reload = !fighting && player.weapon.ammo < player.weapon.spec.magazine * 0.5 && senses.age > 0.8;
     command.yaw = this.yaw + this.wobble.x;
     command.pitch = this.pitch + this.wobble.y;
     command.shootAt = command.aimAt = null; // Shoots where it looks, errors and all.

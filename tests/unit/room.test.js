@@ -83,6 +83,13 @@ describe('the room itself', () => {
 });
 
 describe('camera', () => {
+  it('stays with the player on a computer that only draws four frames a second', () => {
+    const { sim, player } = visit([0, 0, 12], 0), follow = new FollowCamera(sim.world, 1.6), feet = new THREE.Vector3().copy(player.position);
+    follow.landed(true, 5, 1);
+    for (let i = 0; i < 400; i++) follow.update(0.25, feet, player, { fieldOfView: 80, cameraShake: 1 });
+    expect(follow.camera.position.distanceTo(feet)).toBeLessThan(8);
+  });
+
   it('never enters a wall during ten minutes of wild play', () => {
     const { sim, cmd, player } = visit([0, 0, 12], 0), random = createRandom(42);
     const follow = new FollowCamera(sim.world, 1.6), feet = new THREE.Vector3(), settings = { fieldOfView: 70, cameraShake: 1 };

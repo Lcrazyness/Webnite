@@ -1,0 +1,80 @@
+{
+  "currency": { "name": "Cogs", "start": 300 },
+  "types": { "outfit": "Outfits", "back": "Back bling", "pick": "Pickaxes", "glider": "Gliders", "contrail": "Contrails", "emote": "Emotes", "wrap": "Wraps", "banner": "Banners", "loading": "Loading screens" },
+  "items": [
+    { "id": "odile", "type": "outfit", "name": "Odile Varga", "rarity": 1, "from": "start", "who": "odile", "about": "Fastest boots on the salvage line." },
+    { "id": "bartholomew", "type": "outfit", "name": "Bartholomew Kest", "rarity": 2, "from": "shop", "price": 800, "who": "bartholomew", "about": "Captain without a ship. For now." },
+    { "id": "juno", "type": "outfit", "name": "Juno Amadi", "rarity": 2, "from": "shop", "price": 800, "who": "juno", "about": "If it is broken, Juno fixed it. Or broke it." },
+    { "id": "tobin", "type": "outfit", "name": "Tobin Lund", "rarity": 2, "from": "shop", "price": 800, "who": "tobin", "about": "Has a map for everywhere he should not be." },
+    { "id": "odile-night", "type": "outfit", "name": "Midnight Odile", "rarity": 3, "from": "shop", "price": 1200, "who": "odile", "style": { "hue": 0.58, "sat": 1.35, "light": 0.72 }, "about": "Dives when the lamps go out." },
+    { "id": "odile-coral", "type": "outfit", "name": "Coral Odile", "rarity": 2, "from": "pass", "who": "odile", "style": { "hue": -0.09, "sat": 1.6, "light": 1.05, "tint": "#FFC2C9" }, "about": "Reef colours, city attitude." },
+    { "id": "juno-volt", "type": "outfit", "name": "Voltage Juno", "rarity": 3, "from": "shop", "price": 1200, "who": "juno", "style": { "hue": 0.16, "sat": 1.7, "light": 1.25 }, "about": "Runs on spare batteries." },
+    { "id": "juno-frost", "type": "outfit", "name": "Frostbite Juno", "rarity": 3, "from": "pass", "who": "juno", "style": { "hue": 0.55, "sat": 0.9, "light": 1.5, "tint": "#CFE9FF" }, "about": "Cold hands, warm welder." },
+    { "id": "tobin-ember", "type": "outfit", "name": "Ember Tobin", "rarity": 2, "from": "pass", "who": "tobin", "style": { "hue": -0.3, "sat": 1.7, "light": 0.95 }, "about": "Left the campfire on." },
+    { "id": "tobin-ghost", "type": "outfit", "name": "Pale Tobin", "rarity": 3, "from": "shop", "price": 1200, "who": "tobin", "style": { "hue": 0.3, "sat": 0.25, "light": 1.7, "tint": "#D8FFF0" }, "about": "Nobody has seen him blink." },
+    { "id": "kest-crimson", "type": "outfit", "name": "Crimson Captain", "rarity": 3, "from": "shop", "price": 1200, "who": "bartholomew", "style": { "hue": 0.45, "sat": 2.1, "light": 0.95 }, "about": "The coat has seen things." },
+    { "id": "kest-gold", "type": "outfit", "name": "Gilded Captain", "rarity": 4, "from": "pass", "who": "bartholomew", "style": { "hue": 0.55, "sat": 1.9, "light": 1.7, "tint": "#FFD67A" }, "about": "Every last cog, melted down." },
+
+    { "id": "barrel", "type": "back", "name": "Rain Barrel", "rarity": 0, "from": "level", "level": 3, "shape": "barrel" },
+    { "id": "lantern", "type": "back", "name": "Wick Lantern", "rarity": 1, "from": "pass", "shape": "lantern" },
+    { "id": "shell", "type": "back", "name": "Pearl Shell", "rarity": 2, "from": "shop", "price": 500, "shape": "shell" },
+    { "id": "tank", "type": "back", "name": "Twin Tanks", "rarity": 2, "from": "shop", "price": 500, "shape": "tank" },
+    { "id": "wings", "type": "back", "name": "Gull Wings", "rarity": 3, "from": "pass", "shape": "wings" },
+
+    { "id": "salvage", "type": "pick", "name": "Salvage Pick", "rarity": 0, "from": "start", "shape": "salvage" },
+    { "id": "anchor", "type": "pick", "name": "Anchor Axe", "rarity": 1, "from": "shop", "price": 500, "shape": "anchor" },
+    { "id": "swordfish", "type": "pick", "name": "Swordfish", "rarity": 2, "from": "shop", "price": 800, "shape": "swordfish" },
+    { "id": "bell", "type": "pick", "name": "Dinner Bell", "rarity": 2, "from": "pass", "shape": "bell" },
+    { "id": "crystal", "type": "pick", "name": "Deep Crystal", "rarity": 3, "from": "pass", "shape": "crystal" },
+
+    { "id": "tarp", "type": "glider", "name": "Patched Tarp", "rarity": 0, "from": "start", "shape": "tarp" },
+    { "id": "gull", "type": "glider", "name": "Big Gull", "rarity": 2, "from": "shop", "price": 800, "shape": "gull" },
+    { "id": "ray", "type": "glider", "name": "Manta", "rarity": 3, "from": "shop", "price": 1200, "shape": "ray" },
+    { "id": "storm", "type": "glider", "name": "Stormrider", "rarity": 3, "from": "pass", "shape": "storm" },
+    { "id": "umbrella", "type": "glider", "name": "Victor's Parasol", "rarity": 4, "from": "win", "shape": "umbrella", "about": "For winning a battle royale." },
+
+    { "id": "plain", "type": "contrail", "name": "Vapor", "rarity": 0, "from": "start", "colors": ["#FFFFFF", "#DCEFFF"] },
+    { "id": "bubbles", "type": "contrail", "name": "Bubbles", "rarity": 1, "from": "pass", "colors": ["#7FE0F2", "#C8F6FF", "#4FB8E8"] },
+    { "id": "sparks", "type": "contrail", "name": "Welding Sparks", "rarity": 2, "from": "shop", "price": 300, "colors": ["#FFD35A", "#FF8A3C", "#FFF3B0"] },
+    { "id": "prism", "type": "contrail", "name": "Prism", "rarity": 3, "from": "pass", "colors": ["#FF5C7A", "#FFC83C", "#5CE08A", "#4FA8FF", "#B46BFF"] },
+
+    { "id": "wave", "type": "emote", "name": "Ahoy", "rarity": 0, "from": "start", "move": "wave" },
+    { "id": "jig", "type": "emote", "name": "Deck Jig", "rarity": 1, "from": "pass", "move": "jig" },
+    { "id": "pump", "type": "emote", "name": "Bilge Pump", "rarity": 1, "from": "shop", "price": 200, "move": "pump" },
+    { "id": "robot", "type": "emote", "name": "Clockwork", "rarity": 2, "from": "shop", "price": 500, "move": "robot" },
+    { "id": "bow", "type": "emote", "name": "Curtain Call", "rarity": 1, "from": "level", "level": 5, "move": "bow" },
+    { "id": "windmill", "type": "emote", "name": "Windmill", "rarity": 2, "from": "pass", "move": "windmill" },
+
+    { "id": "none", "type": "wrap", "name": "Factory Finish", "rarity": 0, "from": "start", "color": null },
+    { "id": "candy", "type": "wrap", "name": "Candy", "rarity": 1, "from": "shop", "price": 300, "color": "#FF6FA8" },
+    { "id": "lime", "type": "wrap", "name": "Lime Rind", "rarity": 1, "from": "pass", "color": "#A6E22E" },
+    { "id": "royal", "type": "wrap", "name": "Royal Violet", "rarity": 2, "from": "shop", "price": 500, "color": "#7A3FF2" },
+    { "id": "gold", "type": "wrap", "name": "Gold Leaf", "rarity": 3, "from": "pass", "color": "#FFC629" },
+
+    { "id": "b-anchor", "type": "banner", "name": "Anchor", "rarity": 0, "from": "start", "icon": "anchor", "color": "#2F86E8" },
+    { "id": "b-star", "type": "banner", "name": "Star", "rarity": 0, "from": "level", "level": 2, "icon": "star", "color": "#F0A020" },
+    { "id": "b-bolt", "type": "banner", "name": "Bolt", "rarity": 1, "from": "pass", "icon": "bolt", "color": "#8A4DF0" },
+    { "id": "b-skull", "type": "banner", "name": "Grin", "rarity": 1, "from": "level", "level": 8, "icon": "skull", "color": "#D8403A" },
+    { "id": "b-crown", "type": "banner", "name": "Crown", "rarity": 4, "from": "win", "icon": "crown", "color": "#1FA36B" },
+
+    { "id": "l-dawn", "type": "loading", "name": "Dawn Drop", "rarity": 0, "from": "start", "colors": ["#1B4FA8", "#4FB3F2", "#FFE3A8"] },
+    { "id": "l-storm", "type": "loading", "name": "Eye of the Storm", "rarity": 1, "from": "pass", "colors": ["#1C0B3F", "#6A2BC2", "#E08AFF"] },
+    { "id": "l-sunset", "type": "loading", "name": "Copper Sunset", "rarity": 1, "from": "shop", "price": 200, "colors": ["#5A1B3C", "#E8653A", "#FFD27A"] }
+  ],
+  "bundles": [
+    { "id": "reef", "name": "Reef Runner Bundle", "items": ["odile-night", "shell", "ray"], "price": 2200 },
+    { "id": "workshop", "name": "Workshop Bundle", "items": ["juno", "tank", "sparks"], "price": 1200 },
+    { "id": "captain", "name": "Captain's Table Bundle", "items": ["bartholomew", "anchor", "l-sunset"], "price": 1200 }
+  ],
+  "shop": { "featured": 4, "daily": 6 },
+  "pass": {
+    "name": "Season 1: High Tide", "price": 950, "tierXp": 150,
+    "tiers": [
+      { "free": { "cogs": 50 }, "paid": { "item": "odile-coral" } }, { "paid": { "item": "bubbles" } }, { "free": { "item": "lantern" }, "paid": { "cogs": 100 } }, { "paid": { "item": "b-bolt" } }, { "free": { "cogs": 50 }, "paid": { "item": "lime" } },
+      { "paid": { "cogs": 100 } }, { "free": { "item": "jig" }, "paid": { "item": "bell" } }, { "paid": { "item": "l-storm" } }, { "free": { "cogs": 75 }, "paid": { "cogs": 100 } }, { "paid": { "item": "tobin-ember" } },
+      { "free": { "cogs": 75 }, "paid": { "cogs": 100 } }, { "paid": { "item": "windmill" } }, { "free": { "cogs": 100 }, "paid": { "item": "prism" } }, { "paid": { "cogs": 150 } }, { "free": { "cogs": 100 }, "paid": { "item": "wings" } },
+      { "paid": { "cogs": 150 } }, { "free": { "cogs": 100 }, "paid": { "item": "gold" } }, { "paid": { "cogs": 150 } }, { "free": { "cogs": 125 }, "paid": { "item": "storm" } }, { "paid": { "item": "juno-frost" } },
+      { "free": { "cogs": 125 }, "paid": { "cogs": 200 } }, { "paid": { "item": "crystal" } }, { "free": { "cogs": 150 }, "paid": { "cogs": 200 } }, { "paid": { "cogs": 200 } }, { "free": { "cogs": 200 }, "paid": { "item": "kest-gold" } }
+    ]
+  }
+}

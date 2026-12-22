@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>WEBNITE</title>
-  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='4' fill='%2312454F'/><path d='M12 9h8l2 4v8H10v-8z' fill='%23F2A93B' stroke='%2314181C' stroke-width='2'/><path d='M2 27q5-5 10 0t10 0 8 0' fill='none' stroke='%23EDE3CC' stroke-width='3'/></svg>">
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='4' fill='%231E56D0'/><path d='M12 9h8l2 4v8H10v-8z' fill='%23F2A93B' stroke='%2314181C' stroke-width='2'/><path d='M2 27q5-5 10 0t10 0 8 0' fill='none' stroke='%23EDE3CC' stroke-width='3'/></svg>">
   <link rel="stylesheet" href="/src/ui/style.css">
 </head>
 <body>
@@ -23,40 +23,13 @@
   </div>
   <pre id="debug" hidden></pre>
 
-  <main id="menu">
+  <div id="lobby" hidden></div>
+  <section id="pause" aria-label="Paused" hidden></section>
+  <div id="boot">
     <h1>WEBNITE</h1>
-    <p id="title-note">Loading</p>
-    <div id="setup">
-      <h2>Salvager</h2>
-      <div id="salvagers"></div>
-      <p id="about"></p>
-      <h2>Mode</h2>
-      <div id="modes"></div>
-      <div id="duel-setup">
-        <label id="foe-row"><span>Opponent</span><select id="foe"></select></label>
-        <p id="foe-about"></p>
-      </div>
-      <div id="explore-setup"><div id="starts"></div></div>
-    </div>
     <div id="loading" role="progressbar" aria-label="Loading" aria-valuemin="0" aria-valuemax="100"><div id="bar"></div></div>
     <p id="problem" role="alert" hidden></p>
-    <button id="play" type="button" hidden>Play</button>
-    <button id="leave" type="button" hidden>Main menu</button>
-    <details><summary>Controls</summary>
-      <dl>
-        <dt>WASD</dt><dd>Move</dd><dt>Mouse</dt><dd>Look</dd><dt>Shift</dt><dd>Sprint</dd>
-        <dt>Space</dt><dd>Jump. Hold it facing a ledge to climb</dd>
-        <dt>C</dt><dd>Crouch. Slide when running</dd>
-        <dt>Q</dt><dd>Fire the grapple. The dot turns amber when it can hold. Space leaps off, Q lets go</dd>
-        <dt>In water</dt><dd>C dives, Space rises or climbs out</dd>
-        <dt>Left button</dt><dd>Shoot</dd><dt>R</dt><dd>Reload</dd>
-        <dt>Right button</dt><dd>Aim</dd><dt>V</dt><dd>Swap shoulder</dd>
-        <dt>T</dt><dd>Back to the start, when exploring</dd><dt>F3</dt><dd>Debug panel</dd><dt>Esc</dt><dd>Pause</dd>
-      </dl>
-      <p>Controller: sticks move and look, press the left stick to sprint, A jumps, B crouches or dives, left bumper fires the grapple, X reloads, left trigger aims, right trigger shoots.</p>
-    </details>
-    <details><summary>Settings</summary><div id="settings"></div></details>
-  </main>
+  </div>
   <section id="result" aria-labelledby="result-title" hidden>
     <h1 id="result-title"></h1>
     <p id="result-score"></p>
@@ -65,8 +38,8 @@
     <div id="result-track"><div id="result-bar"></div></div>
     <p id="result-rank"></p>
     <p id="result-next"></p>
-    <button id="rematch" type="button">Play again</button>
-    <button id="to-menu" type="button">Main menu</button>
+    <button id="rematch" class="btn yellow" type="button">Play again</button>
+    <button id="to-menu" class="btn" type="button">Return to lobby</button>
   </section>
   <script type="module" src="/src/main.js"></script>
 </body>

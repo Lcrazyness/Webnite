@@ -27,14 +27,25 @@ float ditherAt(vec2 p) {
  * @param {{color?: THREE.ColorRepresentation, character?: boolean}} options
  * `character` reads the model's style UVs (outline width, glow), adds rim light and can fade.
  */
-export function toonMaterial({ color = '#ffffff', character = false } = {}) {
+export function toonMaterial({ color = '#ffffff', character = false, style = null } = {}) {
   const material = new THREE.MeshToonMaterial({ color, gradientMap: bands, vertexColors: true });
   material.userData.fade = { value: 1 };
   material.onBeforeCompile = (shader) => {
     shader.uniforms.uFade = material.userData.fade;
+    if (style) Object.assign(shader.uniforms, { uStyle: { value: new THREE.Vector4(style.hue ?? 0, style.sat ?? 1, style.light ?? 1, style.glow ?? 0) }, uTint: { value: new THREE.Color(style.tint ?? '#ffffff') }, uSkinA: { value: new THREE.Color(style.skins[0]) }, uSkinB: { value: new THREE.Color(style.skins[1]) } });
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nvarying float vGlow;')
       .replace('#include <begin_vertex>', `#include <begin_vertex>\nvGlow = ${character ? '1.0 - uv.y' : '0.0'};`);
+    if (style) shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\nuniform vec4 uStyle; uniform vec3 uTint, uSkinA, uSkinB;')
+      .replace('#include <color_fragment>', `#include <color_fragment>
+        // Outfit colours: turn the hue of cloth and gear, never of skin.
+        vec3 cc = diffuseColor.rgb; float skin = min(distance(cc, uSkinA), distance(cc, uSkinB));
+        float cloth = smoothstep(0.012, 0.03, skin), a = uStyle.x * 6.2831853, ca = cos(a), sa = sin(a);
+        vec3 k = vec3(0.57735); vec3 turned = cc * ca + cross(k, cc) * sa + k * dot(k, cc) * (1.0 - ca);
+        float grey = dot(turned, vec3(0.3, 0.55, 0.15));
+        turned = max(mix(vec3(grey), turned, uStyle.y) * uStyle.z, 0.0) * uTint;
+        diffuseColor.rgb = mix(cc, turned, cloth);`);
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `#include <common>\nvarying float vGlow;\nuniform float uFade;\n${GRAIN}\n${DITHER}`)
       .replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>\nif (uFade < 1.0 && ditherAt(gl_FragCoord.xy) > uFade) discard;')
@@ -47,7 +58,7 @@ export function toonMaterial({ color = '#ffffff', character = false } = {}) {
         outgoingLight *= 0.955 + 0.09 * grain;
         #include <opaque_fragment>`);
   };
-  material.customProgramCacheKey = () => (character ? 'toon-character' : 'toon-scenery');
+  material.customProgramCacheKey = () => (character ? (style ? 'toon-styled' : 'toon-character') : 'toon-scenery');
   return material;
 }
 

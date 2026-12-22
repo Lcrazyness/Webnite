@@ -6,7 +6,6 @@ import { Duel } from '../../shared/rules/duel.js';
 import { applyResult, botSkill, tierOf } from '../../shared/rules/progress.js';
 import { createRandom } from '../../shared/sim/random.js';
 import { yard } from '../../shared/world/yard.js';
-import { writeProgress } from '../core/settings.js';
 
 const STILL = emptyCommand();
 
@@ -43,7 +42,7 @@ export class DuelMode {
 
   step() { this.duel?.step(); }
 
-  #save(progress) { this.progress = progress; writeProgress(progress); }
+  #save(progress) { this.progress = progress; this.save(progress); }
 
   #finish(won, left = false) {
     const [mine] = this.duel.stats, score = [...this.duel.score];

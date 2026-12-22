@@ -3,11 +3,13 @@ import config from '../../config/movement.json' with { type: 'json' };
 import { angleTo, approach, clamp, lerp } from '../sim/math.js';
 import { Body } from './body.js';
 import combat from '../../config/combat.json' with { type: 'json' };
+import royale from '../../config/royale.json' with { type: 'json' };
 import { Health } from './health.js';
 import { Grapple } from './grapple.js';
 import { findLedge, stepMantle } from './mantle.js';
 import { Swimming } from './swim.js';
 
+const { knock, drop } = royale;
 const { speed, ground, air, jump, slide, landing, swim, body: size } = config;
 const JUMP_SPEED = Math.sqrt(2 * air.gravity * jump.height);
 
@@ -35,8 +37,13 @@ export class Player {
     this.health = new Health();
     /** @type {null | import('./weapon.js').Weapon} */
     this.weapon = null;
+    /** Players on the same team cannot hurt each other. -1 is no team. */
+    this.team = -1;
+    /** With a standing teammate, a player is knocked instead of eliminated. */
+    this.canBeKnocked = () => false;
+    this.knocked = false;
     this.safe = false; // True for bystanders, who cannot be hurt.
-    /** @type {'ground'|'air'|'slide'|'mantle'|'swing'|'swim'|'down'} */
+    /** @type {'ground'|'air'|'slide'|'mantle'|'swing'|'swim'|'down'|'dive'|'glide'} */
     this.state = 'air';
     this.crouched = this.sprinting = this.aiming = false;
     this.climb = null;
@@ -58,22 +65,68 @@ export class Player {
   get alive() { return this.health.alive; }
 
   /** Lose health. `from` is whoever did it, or null for falls and drowning. */
-  hurt(amount, { from = null, head = false, pierce = false } = {}) {
+  hurt(amount, { from = null, head = false, pierce = false, how = '', distance = 0 } = {}) {
     if (this.safe || !this.alive) return;
     const { taken, broke } = this.health.hurt(amount, pierce);
-    this.events.emit('playerHurt', { player: this, from, head, taken, broke });
+    this.events.emit('playerHurt', { player: this, from, head, taken, broke, how });
     if (this.alive) return;
+    const knocks = !this.knocked && this.canBeKnocked();
     this.grapple.drop();
     this.state = 'down';
     this.climb = null;
     this.aiming = this.sprinting = false;
+    if (knocks) {
+      this.knocked = true;
+      this.health.now = knock.health;
+      this.body.resize(this.position, size.slideHeight);
+      this.events.emit('playerKnocked', { player: this, from, head, how });
+      return;
+    }
+    this.knocked = false;
     this.body.collider.setEnabled(false);
-    this.events.emit('playerFell', { player: this, from, head });
+    this.events.emit('playerFell', { player: this, from, head, how, distance });
+  }
+
+  /** Back on your feet after being knocked. */
+  revive() {
+    if (!this.knocked || !this.alive) return;
+    this.knocked = false;
+    this.health.now = knock.reviveHealth;
+    this.state = 'air';
+    this.peakY = this.takeoffY = this.position.y;
+    this.crouched = false;
+    this.body.resize(this.position, size.standHeight);
+    this.events.emit('playerRevived', { player: this });
+  }
+
+  /** Leave the airship. */
+  skydive([x, y, z], yaw, vx, vz) {
+    this.teleport([x, y, z], yaw);
+    Object.assign(this.velocity, { x: vx, y: -4, z: vz });
+    this.state = 'dive';
+  }
+
+  /** Falling, first fast and then under a glider. `above` is the height of the ground. */
+  #stepSky(cmd, wx, wz, amount, dt) {
+    const v = this.velocity, p = this.position, low = this.body.floor(p.x, p.y, p.z, drop.openHeight);
+    const near = !!low || p.y - this.water.height < drop.openHeight;
+    if (this.state === 'dive' && (near || (cmd.jump && this.sinceJumpPress === 0))) { this.state = 'glide'; this.sinceJumpPress = Infinity; this.events.emit('gliderOpened', { player: this }); }
+    else if (this.state === 'glide' && !near && this.sinceJumpPress === 0) { this.state = 'dive'; this.sinceJumpPress = Infinity; }
+    const r = this.state === 'dive' ? drop.dive : drop.chute, steep = clamp(-cmd.pitch / 1.1, 0, 1) * (cmd.moveZ > 0 ? 1 : 0);
+    const pace = r.glide * amount * (1 - steep * 0.45);
+    this.#accelerate(wx * pace, wz * pace, 16 * dt);
+    v.y = approach(v.y, -lerp(r.fall, r.steep, steep), (this.state === 'glide' ? 60 : 14) * dt);
+    this.peakY = this.takeoffY = p.y;
+    if (this.body.fly(p, v.x * dt, v.y * dt, v.z * dt).grounded || this.depth > swim.enterDepth) {
+      this.state = 'ground'; v.y = 0; this.peakY = p.y; this.sinceGround = 0; this.jumped = false;
+      this.events.emit('playerTouchedDown', { player: this });
+    }
   }
 
   /** Full health, armor and ammo. */
   refresh() {
     this.health.reset();
+    this.knocked = false;
     this.weapon?.reset();
     this.body.collider.setEnabled(true);
   }
@@ -102,9 +155,10 @@ export class Player {
     this.sinceSlideBoost += dt;
     this.lookYaw = cmd.yaw;
     this.pitch = cmd.pitch;
-    this.aiming = cmd.aim;
+    this.aiming = cmd.aim && !this.knocked;
 
     if (!this.alive) return this.#stepDown(dt);
+    if (this.knocked) return this.#crawl(cmd, dt);
     this.weapon?.step(this, cmd, dt);
     if (this.state !== 'swim') this.swimming.breathe(this, dt);
     if (this.swimming.breath <= 0 && this.swimming.diving) this.hurt(combat.drownPerSecond * dt, { pierce: true });
@@ -118,7 +172,9 @@ export class Player {
     const wl = Math.hypot(wx, wz);
     if (wl > 1e-4) { wx /= wl; wz /= wl; } else wx = wz = 0;
 
-    this.grapple.step(this, cmd, dt);
+    if (this.state === 'dive' || this.state === 'glide') { this.#stepSky(cmd, wx, wz, amount, dt); this.#turn(wx, wz, wl > 1e-4, dt); return; }
+
+    if (this.canGrapple !== false) this.grapple.step(this, cmd, dt);
     if (this.state === 'swing') {
       if (this.sinceJumpPress === 0) { this.sinceJumpPress = Infinity; this.grapple.release(this, true); } else this.grapple.swing(this, wx, wz, amount, dt);
       this.#turn(wx, wz, wl > 1e-4, dt);
@@ -323,6 +379,14 @@ export class Player {
     v.x *= k; v.z *= k;
     v.y = Math.max(v.y - air.gravity * dt, this.depth > 0.6 ? -0.6 : -air.terminalSpeed);
     if (this.body.fly(this.position, v.x * dt, v.y * dt, v.z * dt).grounded) v.y = 0;
+  }
+
+  /** Knocked: creep along and lose health until someone helps. */
+  #crawl(cmd, dt) {
+    const s = Math.sin(cmd.yaw), c = Math.cos(cmd.yaw), x = s * cmd.moveZ - c * cmd.moveX, z = c * cmd.moveZ + s * cmd.moveX, l = Math.hypot(x, z);
+    if (l > 0.1) { this.velocity.x = (x / l) * knock.crawl; this.velocity.z = (z / l) * knock.crawl; this.yaw += angleTo(this.yaw, Math.atan2(x, z)) * Math.min(1, 5 * dt); }
+    this.#stepDown(dt);
+    this.hurt(knock.bleed * dt, { from: this.knockedBy ?? null, pierce: true, how: 'bled out' });
   }
 
   #accelerate(tx, tz, step) {

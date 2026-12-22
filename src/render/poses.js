@@ -223,3 +223,85 @@ export function down(p) {
   set(p, ELBOW[0], 0.6, 0, -1);
   set(p, ELBOW[1], -0.6, 0, -1);
 }
+
+/** Skydiving: face down, arms back, legs trailing. `steep` 0 is flat, 1 is head first. */
+export function dive(p, { time, steep, lean }) {
+  const shake = Math.sin(time * 21) * 0.012, a = lerp(1.2, 1.75, steep);
+  set(p, HIP, 0, 0.05, 0);
+  set(p, HIP_TURN, a, 0, lean * 0.6);
+  set(p, CHEST, -0.22, 0, lean * 0.2 + shake);
+  set(p, HEAD, -0.75, 0, 0);
+  for (const i of [0, 1]) {
+    const side = i ? -1 : 1, flap = Math.sin(time * 13 + i * 2) * 0.03;
+    trail(p, i, side * lerp(0.22, 0.09, steep), 0.78, -0.18 + flap, 0.9);
+    set(p, HAND[i], side * lerp(0.4, 0.12, steep), lerp(0.12, -0.42, steep) + flap, lerp(0.02, -0.12, steep), 0.15);
+    set(p, ELBOW[i], side * 0.7, -0.4, -0.7);
+  }
+}
+
+/** Sitting, hands on a wheel. */
+export function ride(p, { time, turn }) {
+  const hum = Math.sin(time * 31) * 0.003;
+  set(p, HIP, 0, -0.5 + hum, -0.1);
+  set(p, HIP_TURN, -0.16, 0, turn * 0.12);
+  set(p, CHEST, 0.14, 0, turn * 0.08);
+  set(p, HEAD, 0.04, turn * 0.3, 0);
+  for (const i of [0, 1]) {
+    const side = i ? -1 : 1;
+    set(p, FOOT[i], side * 0.14, 0.12, 0.52, -0.25);
+    set(p, HAND[i], side * -0.02, -0.12 + side * turn * 0.08, 0.36, 1);
+    set(p, ELBOW[i], side * 0.8, -0.5, -0.1);
+  }
+}
+
+/** Hanging under a glider by both hands. */
+export function glide(p, { time, rush, lean }) {
+  const sway = Math.sin(time * 1.9) * 0.05;
+  set(p, HIP, 0, 0, 0);
+  set(p, HIP_TURN, 0.12 + 0.3 * rush, 0, lean * 0.7 + sway);
+  set(p, CHEST, 0.02, 0, lean * 0.1);
+  set(p, HEAD, 0.12, 0, 0);
+  for (const i of [0, 1]) {
+    const side = i ? -1 : 1;
+    trail(p, i, side * 0.1, i ? 0.7 : 0.8, -0.1 - 0.22 * rush + sway * side, 0.6);
+    set(p, HAND[i], side * 0.12, 0.5, 0.05, 1);
+    set(p, ELBOW[i], side * 0.9, -0.2, 0.1);
+  }
+}
+
+/** One hand on a tool. `swing` counts down from 1 to 0 through a hit; `item` holds something up instead, `sip` brings it to the mouth. */
+export function tool(p, k, { swing, item, sip }) {
+  if (k <= 0) return;
+  const back = swing > 0.5 ? smooth((1 - swing) * 4) * smooth((swing - 0.5) * 4) + smooth((1 - swing) * 3) * 0.2 : 0, hit = swing > 0 && swing <= 0.62 ? Math.sin(Math.PI * clamp((0.62 - swing) / 0.62, 0, 1)) : 0;
+  const rest = item ? [0.02, lerp(-0.26, 0.06, sip), lerp(0.34, 0.24, sip), 0.85] : [-0.04, -0.3, 0.24, 1];
+  const up = [-0.06, 0.34, -0.02, 1], low = [0.14, -0.26, 0.46, 1];
+  for (let n = 0; n < 4; n++) p[HAND[1] + n] = lerp(p[HAND[1] + n], lerp(lerp(rest[n], up[n], clamp(back, 0, 1)), low[n], hit), k);
+  [-0.8, -0.6, -0.5].forEach((e, n) => { p[ELBOW[1] + n] = lerp(p[ELBOW[1] + n], e, k); });
+  p[CHEST + 1] += (back * -0.35 + hit * 0.5) * k; p[CHEST] += (hit * 0.3 - back * 0.12) * k;
+}
+
+const beatOf = (t, n) => Math.sin(t * Math.PI * n);
+/** Emotes. Each is a short looping pose set to its own beat. */
+export const EMOTES = {
+  wave(p, t) { idle(p, { time: t, who: 'odile' }); set(p, HAND[1], -0.16, 0.36, 0.12 + 0.02, 0.05); p[HAND[1]] += 0.12 * beatOf(t, 5); set(p, ELBOW[1], -1, -0.6, -0.2); set(p, HEAD, 0, 0.1, 0.08 * beatOf(t, 2.5)); },
+  jig(p, t) {
+    const b = beatOf(t, 3), up = Math.abs(beatOf(t, 3));
+    set(p, HIP, 0.05 * b, -0.1 + 0.08 * up, 0); set(p, HIP_TURN, 0.05, 0.25 * b, 0.05 * b); set(p, CHEST, 0.05, -0.3 * b, -0.08 * b); set(p, HEAD, 0, 0.15 * b, 0.1 * b);
+    for (const i of [0, 1]) { const s = i ? -1 : 1, k = Math.max(0, s * b); set(p, FOOT[i], s * 0.13, 0.26 * k, 0.2 * k, 0.3 * k); set(p, HAND[i], s * -0.05, -0.32, 0.1, 0.9); set(p, ELBOW[i], s, 0, -0.5); }
+  },
+  pump(p, t) {
+    const b = beatOf(t, 4) * 0.5 + 0.5;
+    set(p, HIP, 0, -0.12 * b - 0.02, -0.03 * b); set(p, HIP_TURN, 0.1 * b, Math.sin(t * 2) * 0.3, 0); set(p, CHEST, 0.12 * b, 0, 0); set(p, HEAD, 0.2 * b - 0.1, 0, 0);
+    for (const i of [0, 1]) { const s = i ? -1 : 1, k = (Math.floor(t * 1.0) % 2 === i ? b : 0.2); set(p, FOOT[i], s * 0.18, 0, 0, 0); set(p, HAND[i], s * 0.14, lerp(-0.2, 0.5, k), 0.14, 1); set(p, ELBOW[i], s, -0.6, 0); }
+  },
+  robot(p, t) {
+    const n = Math.floor(t * 2.5) % 4, a = [[-0.3, 0.2], [0.1, 0.2], [0.1, -0.35], [-0.3, -0.35]][n], turn = [0.4, 0, -0.4, 0][n];
+    set(p, HIP, 0, -0.03, 0); set(p, HIP_TURN, 0, turn * 0.4, 0); set(p, CHEST, 0, turn, 0); set(p, HEAD, 0, -turn * 1.4, 0);
+    for (const i of [0, 1]) { const s = i ? -1 : 1; set(p, FOOT[i], s * 0.13, 0, 0, 0); set(p, HAND[i], s * 0.1, a[i], 0.3, 0.1); set(p, ELBOW[i], s, 0, -0.4); }
+  },
+  bow(p, t) { const k = smooth(clamp(Math.sin(t * 1.6) * 1.8, 0, 1)); idle(p, { time: t, who: 'odile' }); p[HIP_TURN] += 0.5 * k; p[CHEST] += 0.6 * k; p[HEAD] += 0.3 * k; p[HIP + 2] -= 0.16 * k; set(p, HAND[1], 0.12, -0.24, 0.2, 0.3); set(p, ELBOW[1], -1, -0.2, -0.3); set(p, HAND[0], 0.36, -0.2 + 0.1 * k, -0.1, 0.1); },
+  windmill(p, t) {
+    const a = t * 7; set(p, HIP, 0.03 * Math.sin(a), -0.08 + 0.03 * Math.cos(a), 0); set(p, HIP_TURN, 0.1, 0, 0.08 * Math.sin(a)); set(p, CHEST, 0.05, 0.1 * Math.sin(a), 0.1 * Math.cos(a)); set(p, HEAD, -0.1, 0, 0);
+    for (const i of [0, 1]) { const s = i ? -1 : 1, k = a + i * Math.PI; set(p, FOOT[i], s * 0.16, Math.max(0, Math.sin(k)) * 0.08, 0, 0); set(p, HAND[i], s * 0.12, 0.45 * Math.sin(k), 0.45 * Math.cos(k), 0.2); set(p, ELBOW[i], s, -0.3, -0.3); }
+  },
+};

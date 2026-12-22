@@ -1,0 +1,41 @@
+// Small helpers for building pages in code, and the icon set (drawn for this game).
+export const $ = (id) => document.getElementById(id);
+
+/** h('button#go.big', { onclick }, 'Text', child) */
+export function h(spec, props, ...children) {
+  if (props instanceof Node || typeof props === 'string' || typeof props === 'number' || Array.isArray(props)) { children.unshift(props); props = null; }
+  const [start, ...classes] = spec.split('.'), [tag, id] = start.split('#'), el = document.createElement(tag || 'div');
+  if (id) el.id = id;
+  if (classes.length) el.className = classes.join(' ');
+  if (tag === 'button') el.type = 'button';
+  for (const [k, v] of Object.entries(props ?? {})) {
+    if (v === undefined || v === null || v === false) continue;
+    if (k.startsWith('on')) el.addEventListener(k.slice(2), v); else if (k === 'style') for (const s in v) el.style.setProperty(s, v[s]); else if (k === 'html') el.innerHTML = v; else if (k in el && k !== 'list' && typeof v !== 'string') el[k] = v; else el.setAttribute(k, v === true ? '' : v);
+  }
+  el.append(...children.flat(3).filter((c) => c !== null && c !== undefined && c !== false));
+  return el;
+}
+
+const P = {
+  person: '<path d="M12 3a4.2 4.2 0 1 1 0 8.4A4.2 4.2 0 0 1 12 3zM3.8 21c0-5 3.6-8 8.2-8s8.2 3 8.2 8z"/>',
+  target: '<path d="M12 2.5A9.5 9.5 0 1 0 21.5 12 9.5 9.5 0 0 0 12 2.5zm0 3.2A6.3 6.3 0 1 1 5.7 12 6.3 6.3 0 0 1 12 5.7zm0 3.4A2.9 2.9 0 1 0 14.9 12 2.9 2.9 0 0 0 12 9.1z"/>',
+  storm: '<path d="M7 14a4.5 4.5 0 0 1-.4-9A6 6 0 0 1 18 6.4 3.9 3.9 0 0 1 17.500 14h-3l2-0-4.500 8 1-5.500H9.500L11 14z"/>',
+  clock: '<path d="M12 2.500A9.500 9.500 0 1 0 21.500 12 9.500 9.500 0 0 0 12 2.500zM13.500 6v5.300l3.800 2.300-1.400 2.400L10.700 13V6z"/>',
+  heart: '<path d="M9 3h6v6h6v6h-6v6H9v-6H3V9h6z"/>',
+  shield: '<path d="M12 2l8.500 3v6.500c0 5-3.600 8.700-8.500 10.500-4.900-1.800-8.500-5.500-8.500-10.500V5z"/>',
+  cog: '<path fill-rule="evenodd" d="M10.200 2h3.600l.6 2.700 2 .8 2.300-1.500 2.500 2.500L19.700 8.900l.8 2 2.500.5v3.500l-2.500.6-.8 2 1.500 2.300-2.500 2.500-2.300-1.500-2 .8-.6 2.400h-3.600l-.6-2.400-2-.8-2.300 1.500-2.500-2.500 1.500-2.300-.8-2L1 14.900v-3.500l2.500-.5.8-2L2.800 6.500 5.300 4l2.300 1.500 2-.8zM12 8.500a4 4 0 1 0 0 8 4 4 0 0 0 0-8z"/>',
+  star: '<path d="M12 1.800l3.100 6.700 7.300.8-5.400 5 1.500 7.200L12 17.900l-6.500 3.600L7 14.300l-5.400-5 7.300-.8z"/>',
+  crown: '<path d="M2 6.500l5 4 5-7.500 5 7.500 5-4-2 13H4z"/>',
+  bolt: '<path d="M14 1.500L4 13.500h6.500L9 22.500l11-13h-7z"/>',
+  skull: '<path fill-rule="evenodd" d="M12 2a9 9 0 0 0-9 9c0 3.200 1.600 5.700 4 7.200V22h10v-3.800c2.400-1.500 4-4 4-7.200a9 9 0 0 0-9-9zM8.300 9.500a2.200 2.200 0 1 1 0 4.400 2.200 2.200 0 0 1 0-4.400zm7.400 0a2.200 2.200 0 1 1 0 4.400 2.200 2.200 0 0 1 0-4.400z"/>',
+  anchor: '<path fill-rule="evenodd" d="M12 1.500a3.300 3.300 0 0 0-1.600 6.200V9H7v2.800h3.400v7.100C7.500 18.300 5.500 16.400 5.200 14l1.600.9L7 12.500 2.700 10 2 15c.8 4 4.800 7 10 7s9.200-3 10-7l-.7-5L17 12.500l.2 2.400 1.600-.9c-.3 2.400-2.300 4.300-5.200 4.900v-7.100H17V9h-3.400V7.700A3.300 3.300 0 0 0 12 1.500zm0 2.200a1.100 1.100 0 1 1 0 2.300 1.100 1.100 0 0 1 0-2.300z"/>',
+  lock: '<path fill-rule="evenodd" d="M7 10V7a5 5 0 0 1 10 0v3h2v11H5V10zm2.500 0h5V7a2.500 2.500 0 0 0-5 0z"/>',
+  check: '<path d="M9.300 19.500L2.500 12.700l2.700-2.700 4.100 4.100L18.800 4.600l2.700 2.700z"/>',
+  shirt: '<path d="M8 3L2 6.500l2 5 2.500-1V21h11V10.500l2.500 1 2-5L16 3a4 4 0 0 1-8 0z"/>',
+  plus: '<path d="M10 3h4v7h7v4h-7v7h-4v-7H3v-4h7z"/>',
+  wall: '<path fill-rule="evenodd" d="M2.500 4h19v16h-19zM4.500 6v3h6V6zm8 0v3h7V6zm-8 5v3h9v-3zm11 0v3h4v-3zm-11 5v2h4v-2zm6 0v2h9v-2z"/>', ramp: '<path d="M2 20L20 4h2v16z"/>', floor: '<path d="M7 7h13.500L17 17.500H1.500z"/>', roof: '<path d="M12 4l10.500 14h-21z"/>',
+  box: '<path d="M3 8.500l2-4h14l2 4V20H3zM10 11v3h4v-3z"/>', dice: '<path fill-rule="evenodd" d="M3 3h18v18H3zm4.500 3a1.500 1.500 0 1 0 0 3 1.500 1.500 0 0 0 0-3zm9 9a1.500 1.500 0 1 0 0 3 1.500 1.500 0 0 0 0-3zM12 10.500a1.500 1.500 0 1 0 0 3 1.500 1.500 0 0 0 0-3z"/>',
+};
+export const icon = (name, cls = '') => { const s = document.createElement('span'); s.className = `icon ${cls}`; s.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true" fill="currentColor">${P[name] ?? P.star}</svg>`; return s; };
+export const clock = (s) => { s = Math.max(0, Math.ceil(s)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
+export const ordinal = (n) => `${n}${n % 100 > 10 && n % 100 < 14 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] ?? 'th'}`;

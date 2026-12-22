@@ -71,7 +71,7 @@ export class Hud {
     $('gun').hidden = !weapon;
     if (weapon) {
       $('ammo').textContent = weapon.ammo;
-      $('gun-state').textContent = weapon.reloading ? 'Reloading' : weapon.ammo <= 8 ? 'R to reload' : combat.rivet.name;
+      $('gun-state').textContent = weapon.reloading ? 'Reloading' : weapon.ammo <= 8 ? 'R to reload' : weapon.spec.name;
       $('gun').className = weapon.ammo <= 8 ? 'empty' : '';
       $('gun-bar').style.transform = `scaleX(${weapon.reloading ? weapon.reloaded : 0})`;
     }

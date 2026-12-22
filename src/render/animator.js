@@ -1,7 +1,7 @@
 // Watches a player's movement state and poses its model to match.
 import * as THREE from 'three';
 import { angleTo, clamp, damp, lerp, smooth } from '../../shared/sim/math.js';
-import { FOREGRIP } from './gun.js';
+import { FOREGRIP } from './gear.js';
 import { Rig } from './rig.js';
 import { Springs } from './springs.js';
 import * as pose from './poses.js';
@@ -24,7 +24,8 @@ export class Animator {
     this.phase = 0;
     this.pose = pose.createPose();
     this.layer = pose.createPose();
-    this.weights = { idle: 1, stride: 0, slide: 0, air: 0, mantle: 0, swim: 0, swing: 0, down: 0 };
+    this.weights = { idle: 1, stride: 0, slide: 0, air: 0, mantle: 0, swim: 0, swing: 0, down: 0, dive: 0, glide: 0, ride: 0, emote: 0 };
+    this.tooled = this.sip = this.steep = this.sweep = 0;
     this.armed = this.kick = this.kickSpeed = 0;
     /** Where the gun is, in model space. */
     this.gun = { at: new THREE.Vector3(), turn: new THREE.Quaternion(), grip: new THREE.Vector3() };
@@ -83,8 +84,8 @@ export class Animator {
     this.turnRate += (clamp(turned, -12, 12) - this.turnRate) * damp(10, dt);
 
     const moving = s.state === 'ground' && this.speed > 0.25;
-    const goal = s.state === 'ground' ? (moving ? 'stride' : 'idle') : s.state;
-    const rate = { idle: 11, stride: 14, slide: 16, air: 13, mantle: 18, swim: 9, swing: 14, down: 8 }[goal];
+    const goal = s.emote ? 'emote' : s.state === 'ground' ? (moving ? 'stride' : 'idle') : s.state;
+    const rate = { idle: 11, stride: 14, slide: 16, air: 13, mantle: 18, swim: 9, swing: 14, down: 8, dive: 7, glide: 8, ride: 12, emote: 10 }[goal];
     for (const name in this.weights) this.weights[name] += ((name === goal ? 1 : 0) - this.weights[name]) * damp(rate, dt);
     this.crouch += ((s.crouched && s.state === 'ground' ? 1 : 0) - this.crouch) * damp(13, dt);
     this.aim += ((s.aiming && ['ground', 'air', 'swing', 'slide'].includes(s.state) ? 1 : 0) - this.aim) * damp(14, dt);
@@ -107,7 +108,13 @@ export class Animator {
       this.hang.roll += (clamp(Math.atan2(-this.ropeAt.x, up), -0.8, 0.8) - this.hang.roll) * k;
     }
 
-    this.armed += ((s.gun && !['swim', 'mantle', 'down'].includes(s.state) ? 1 : 0) - this.armed) * damp(13, dt);
+    const free = !s.emote && !['swim', 'mantle', 'down', 'dive', 'glide', 'ride'].includes(s.state);
+    this.tooled += ((s.tool && free ? 1 : 0) - this.tooled) * damp(14, dt);
+    if (s.tool) this.tool = s.tool;
+    this.sip += ((s.tool?.using ? 1 : 0) - this.sip) * damp(6, dt);
+    this.steep += ((s.state === 'dive' ? clamp(-now.y / 30 - 0.7, 0, 1) * 1.6 : 0) - this.steep) * damp(4, dt);
+    this.sweep += (clamp(this.turnRate * 0.25, -0.5, 0.5) - this.sweep) * damp(5, dt);
+    this.armed += ((s.gun && free ? 1 : 0) - this.armed) * damp(13, dt);
 
     const h = dt / 2;
     for (let i = 0; i < 2; i++) {
@@ -139,15 +146,21 @@ export class Animator {
       pose.stride(layer, { phase: this.phase, speed, dirX: (this.velocity.x / speed) * slow, dirZ: (this.velocity.z / speed) * slow });
       pose.crouch(layer, this.crouch, speed);
     });
+    add('ride', () => pose.ride(layer, { time: this.time, turn: clamp(this.turnRate * 0.4, -1, 1) }));
     add('slide', () => pose.slide(layer, { time: this.time }));
     add('air', () => pose.air(layer, { rise: s.velocity.y, time: this.time, lead: this.lead }));
     add('down', () => pose.down(layer));
     add('swim', () => pose.swim(layer, { phase: this.stroke, time: this.time + this.seed, go: this.go, deep: this.deep, climb: this.climbAngle }));
     add('swing', () => pose.swing(layer, { ...this.hang, rush: clamp(this.velocity.z / 12, -1, 1), time: this.time }));
+    add('dive', () => pose.dive(layer, { time: this.time, steep: clamp(this.steep, 0, 1), lean: this.sweep }));
+    add('glide', () => pose.glide(layer, { time: this.time + this.seed, rush: clamp(this.velocity.z / 12, -0.3, 1), lean: this.sweep }));
+    if (s.emote) { this.emote = s.emote; this.emoteTime = s.emoteTime ?? this.time; }
+    add('emote', () => (pose.EMOTES[this.emote] ?? pose.EMOTES.wave)(layer, this.emoteTime ?? 0));
     if (s.climb) this.climbTime = s.climb.time / s.climb.seconds;
     add('mantle', () => pose.mantle(layer, { t: this.climbTime ?? 1 }));
-    pose.aim(out, this.aim * (1 - this.armed));
+    pose.aim(out, this.aim * (1 - this.armed) * (1 - this.tooled));
     pose.armed(out, this.armed, this.aim);
+    if (this.tool) pose.tool(out, this.tooled, { swing: this.tool.swing, item: this.tool.item, sip: this.sip });
 
     out[HIP_TURN + 2] -= this.lean;
     out[CHEST + 2] -= this.lean * 0.4;
@@ -244,7 +257,15 @@ export class Animator {
     const { gun, rig } = this, k = smooth(this.aim);
     const aimed = v.set(0, 0, 1).applyQuaternion(euler(tip / Math.max(this.aim, 0.05), twist / Math.max(this.aim, 0.05), 0)).clone();
     const slung = v.set(0.62, 0.42, 0.66).normalize().applyQuaternion(chest).clone();
-    if (this.armed > 0.5) {
+    if (this.tooled > 0.5) {
+      // Along the forearm's swing: over the shoulder, then down in front.
+      const t = this.tool, w = t.swing, a = t.item ? 1.35 + this.sip * 0.5 : w > 0.5 ? lerp(1.0, 2.5, smooth((1 - w) * 3)) : w > 0 ? lerp(-0.45, 2.3, smooth(clamp((w - 0.25) * 4, 0, 1))) + (w < 0.25 ? (1 - w * 4) * 1.45 : 0) : 1.0;
+      aimed.set(0, Math.sin(a), Math.cos(a)).applyQuaternion(chest).normalize();
+      slung.set(1, 0, 0).applyQuaternion(chest).normalize();
+      gun.at.copy(rig.joints.handR.at).addScaledVector(aimed, t.item ? 0.02 : 0.04).addScaledVector(slung, 0.012);
+      if (t.item) { aimed.set(0, 0, 1).applyQuaternion(chest); gun.at.y += 0.02; gun.at.addScaledVector(aimed, 0.05); }
+      gun.turn.setFromRotationMatrix(turnTo.makeBasis(slung, reachFor.crossVectors(aimed, slung), aimed));
+    } else if (this.armed > 0.5) {
       aimed.lerp(slung, 1 - k).normalize();
       aimed.y += this.kick * 0.9 * k;
       gun.at.copy(rig.joints.handR.at).addScaledVector(aimed, 0.05 - this.kick * 0.35);
@@ -277,7 +298,7 @@ export class Animator {
     const { rig, pose: p } = this, n = NAMES[i], side = i ? -1 : 1, f = FOOT[i];
     const ankle = rig.joints['foot' + n].bindP.y;
     v.set(p[f], p[f + 1] + ankle + this.footLift[i], p[f + 2]);
-    euler(p[HIP_TURN] * clamp(this.weights.swim + this.weights.swing, 0, 1), p[HIP_TURN + 1] + side * 0.12, 0);
+    euler(p[HIP_TURN] * clamp(this.weights.swim + this.weights.swing + this.weights.dive + this.weights.glide, 0, 1), p[HIP_TURN + 1] + side * 0.12, 0);
     pole.copy(KNEE).applyQuaternion(q);
     rig.reach('thigh' + n, 'shin' + n, 'foot' + n, v, pole, KNEE);
     const pitch = p[f + 3];

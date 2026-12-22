@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import combat from '../../config/combat.json' with { type: 'json' };
 import { SALVAGERS } from '../render/salvager.js';
+import { play } from '../core/audio.js';
 import { settings } from '../core/settings.js';
 
 const RAD = Math.PI / 180;
@@ -24,21 +25,22 @@ export function listen({ sim, player, actors, follow, hud, water, effects, duels
   mine('grappleMissed', () => hud.say('The hook found nothing to hold'));
   mine('grappleReleased', ({ reason }) => { if (reason === 'snapped') hud.say('The rope snapped on a wall'); });
 
-  events.on('weaponFired', ({ player: p, to: at, normal, target, head }) => {
+  events.on('weaponFired', ({ player: p, spec, to: at, normal, target, head }) => {
     const actor = actorOf.get(p);
+    play('ar', { ...(p === player ? {} : { at: p.position }), gap: 0.02 });
     to.set(at.x, at.y, at.z);
     actor.animator.fired();
     effects.shot(actor.barrel(), to);
     if (normal) effects.chip(to, normal, target ? (head ? 'head' : target.health.armor > 0 ? 'armor' : 'body') : 'wall');
     if (p !== player) return;
-    const { up, side } = combat.rivet.kick, k = p.aiming ? 0.7 : 1;
+    const [up, side] = spec.kick, k = p.aiming ? 0.7 : 1;
     follow.turn((Math.random() * 2 - 1) * side * RAD * k, -up * RAD * k);
   });
   events.on('playerHurt', ({ player: p, from, head, broke }) => {
     if (p === player) {
       if (from) hud.struck(from.position);
       if (broke) hud.say('Your armor is gone');
-    } else if (from === player && p.alive) hud.mark(head ? 'head' : 'body');
+    } else if (from === player && p.alive) { hud.mark(head ? 'head' : 'body'); play(head ? 'head' : 'hit', { gap: 0.02 }); }
   });
   events.on('playerFell', ({ player: p, from }) => {
     if (from === player) hud.mark('fell');
