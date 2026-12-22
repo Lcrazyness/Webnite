@@ -1,0 +1,8 @@
+{
+  "distance": 3.2, "aimDistance": 1.9, "shoulder": 0.55, "height": 1.52, "crouchHeight": 1.12,
+  "fieldOfView": 70, "aimFieldOfView": 55, "minFieldOfView": 60, "maxFieldOfView": 100,
+  "collisionRadius": 0.2, "pullInRate": 28, "pushOutRate": 5, "followRate": 22, "verticalFollowRate": 14, "shoulderSwapRate": 9, "aimRate": 14,
+  "fadeStart": 1.15, "fadeEnd": 0.55, "pitchUpDegrees": 78, "pitchDownDegrees": 72,
+  "hookHelpDegrees": [2, 3.5, 5],
+  "landingDip": 0.16, "sprintFieldOfViewBoost": 4
+}

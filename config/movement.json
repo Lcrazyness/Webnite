@@ -1,0 +1,14 @@
+{
+  "stepsPerSecond": 60,
+  "body": { "radius": 0.32, "standHeight": 1.75, "crouchHeight": 1.15, "slideHeight": 0.9, "skin": 0.012 },
+  "speed": { "walk": 3.0, "run": 5.5, "sprint": 7.5, "crouch": 2.5 },
+  "ground": { "acceleration": 55, "braking": 48, "turnRate": 14, "aimTurnRate": 24, "stepHeight": 0.4, "maxSlopeDegrees": 46, "snapDistance": 0.42 },
+  "air": { "controlShare": 0.35, "gravity": 22, "terminalSpeed": 45 },
+  "jump": { "height": 1.2, "coyoteSeconds": 0.12, "bufferSeconds": 0.15 },
+  "slide": { "startSpeed": 9.0, "seconds": 0.9, "minEntrySpeed": 4.5, "endSpeed": 3.0, "downhillAcceleration": 16, "maxSpeed": 13, "steerRate": 1.6, "boostCooldownSeconds": 1.3 },
+  "mantle": { "minHeight": 1.0, "maxHeight": 2.3, "reach": 0.55, "facingDegrees": 60, "baseSeconds": 0.24, "secondsPerMeter": 0.15, "exitSpeed": 3.5 },
+  "landing": { "softHeight": 0.5, "hardHeight": 3.5, "hardSpeedKeep": 0.45, "damageHeight": 8.0 },
+  "grapple": { "range": 28, "hookSpeed": 60, "cooldownSeconds": 4, "missCooldownSeconds": 1, "chestHeight": 1.3, "hopSpeed": 5, "reelSpeed": 5, "reelShare": 0.55, "minLength": 2.5,
+    "steer": 7, "drag": 0.1, "maxSpeed": 16, "releaseUp": 4.5, "releaseForward": 1, "blockedSeconds": 0.2, "graceSeconds": 0.4 },
+  "swim": { "speed": 3.0, "diveSpeed": 2.5, "acceleration": 14, "drag": 0.14, "enterDepth": 1.25, "leaveDepth": 1.1, "floatDepth": 1.3, "breathSeconds": 12, "refillSeconds": 3, "driftUp": 0.35, "climbReach": 0.35, "wadeShare": 0.55 }
+}

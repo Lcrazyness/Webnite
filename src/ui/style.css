@@ -1,0 +1,55 @@
+:root {
+  --ink: #14181C; --teal: #12454F; --fog: #9DB3B8; --rust: #A4492A; --bone: #EDE3CC; --bone-dark: #D8CBAE; --amber: #F2A93B;
+  font: 16px/1.45 "Trebuchet MS", "Segoe UI", system-ui, sans-serif; color: var(--ink);
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html, body { height: 100%; margin: 0; overflow: hidden; background: var(--fog); }
+#view { position: fixed; inset: 0; width: 100%; height: 100%; display: block; outline: none; }
+
+#menu {
+  position: fixed; left: clamp(12px, 5vw, 80px); top: 50%; translate: 0 -50%;
+  width: min(400px, calc(100vw - 24px)); max-height: calc(100vh - 24px); overflow: auto;
+  padding: 26px 28px; background: var(--bone); border: 3px solid var(--ink); outline: 1px solid var(--ink); outline-offset: -10px;
+}
+h1 { margin: 0; font-size: 46px; line-height: 1; letter-spacing: .03em; font-weight: 800; }
+#title-note { margin: 6px 0 20px; }
+h2 { margin: 0 0 8px; font-size: 18px; }
+#salvagers, #starts { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+button, summary { font: inherit; color: inherit; cursor: pointer; }
+button { padding: 10px 12px; min-height: 44px; background: var(--bone); border: 2px solid var(--ink); }
+button:hover { background: var(--bone-dark); }
+button[aria-pressed="true"] { background: var(--teal); color: var(--bone); }
+:focus-visible { outline: 3px solid var(--rust); outline-offset: 2px; }
+#about { min-height: 1.45em; margin: 10px 0 18px; }
+#play { margin-top: 18px; width: 100%; padding: 13px; font-size: 19px; font-weight: 700; background: var(--amber); }
+#play:hover { background: #FFBE57; }
+#loading { margin-top: 18px; height: 50px; border: 2px solid var(--ink); }
+#bar { height: 100%; background: var(--teal); transform: scaleX(0); transform-origin: left; transition: transform .2s; }
+#problem { margin: 0; padding: 12px; border: 2px solid var(--rust); }
+details { margin-top: 14px; }
+summary { padding: 4px 0; font-weight: 700; }
+dl { display: grid; grid-template-columns: max-content 1fr; gap: 4px 16px; margin: 8px 0; }
+dt { font-weight: 700; } dd { margin: 0; }
+#settings label { display: grid; grid-template-columns: 1fr 110px 48px; align-items: center; gap: 10px; min-height: 36px; }
+#settings input { accent-color: var(--teal); width: 100%; }
+#settings input[type="checkbox"] { width: 20px; height: 20px; justify-self: end; grid-column: 3; }
+#settings output { text-align: right; font-variant-numeric: tabular-nums; }
+
+#hud { position: fixed; inset: 0; pointer-events: none; }
+#dot { position: absolute; left: 50%; top: 50%; width: 6px; height: 6px; translate: -50% -50%; border-radius: 50%; background: var(--bone); border: 1.5px solid var(--ink); }
+#readout { position: absolute; left: 24px; bottom: 24px; min-width: 210px; padding: 10px 16px; background: var(--bone); border: 2px solid var(--ink); }
+#readout p { margin: 0; }
+#speed { font-size: 30px; font-variant-numeric: tabular-nums; }
+#event { position: absolute; left: 0; bottom: calc(100% + 8px); white-space: nowrap; }
+#event:not(:empty) { padding: 4px 12px; background: var(--ink); color: var(--bone); }
+#dot.holds { width: 13px; height: 13px; background: var(--amber); border-width: 2px; }
+#course { position: absolute; left: 50%; top: 20px; translate: -50% 0; margin: 0; padding: 6px 16px; background: var(--bone); border: 2px solid var(--ink); font-size: 18px; font-weight: 700; white-space: pre; font-variant-numeric: tabular-nums; }
+#breath { position: absolute; left: 50%; bottom: 92px; translate: -50% 0; width: 260px; padding: 6px 12px; display: flex; gap: 12px; align-items: center; background: var(--bone); border: 2px solid var(--ink); }
+#breath-track { flex: 1; height: 12px; border: 2px solid var(--ink); }
+#breath-bar { height: 100%; background: var(--teal); transform-origin: left; }
+#breath.low #breath-bar { background: var(--rust); }
+#grapple { position: absolute; right: 24px; bottom: 24px; min-width: 190px; padding: 10px 14px; display: flex; gap: 12px; background: var(--bone); border: 2px solid var(--ink); }
+#grapple-bar { position: absolute; left: 0; bottom: 0; width: 100%; height: 5px; background: var(--amber); transform-origin: left; }
+#debug { position: fixed; right: 16px; top: 16px; margin: 0; padding: 10px 14px; font: 14px/1.5 ui-monospace, Consolas, monospace; background: var(--ink); color: var(--bone); pointer-events: none; }
+@media (prefers-reduced-motion: reduce) { #bar { transition: none; } }

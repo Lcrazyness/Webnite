@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>WEBNITE</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='4' fill='%2312454F'/><path d='M12 9h8l2 4v8H10v-8z' fill='%23F2A93B' stroke='%2314181C' stroke-width='2'/><path d='M2 27q5-5 10 0t10 0 8 0' fill='none' stroke='%23EDE3CC' stroke-width='3'/></svg>">
+  <link rel="stylesheet" href="/src/ui/style.css">
+</head>
+<body>
+  <canvas id="view" aria-label="Game view"></canvas>
+
+  <div id="hud" hidden>
+    <div id="dot"></div>
+    <p id="course" hidden></p>
+    <div id="breath" hidden><span>Breath</span><div id="breath-track"><div id="breath-bar"></div></div></div>
+    <div id="grapple"><strong>Q</strong><span id="grapple-state">Grapple ready</span><div id="grapple-bar"></div></div>
+    <div id="readout"><p><strong id="speed">0.0</strong> m/s</p><p id="state">standing</p><p id="event" role="status"></p></div>
+  </div>
+  <pre id="debug" hidden></pre>
+
+  <main id="menu">
+    <h1>WEBNITE</h1>
+    <p id="title-note">Movement, grapple and swimming</p>
+    <h2>Salvager</h2>
+    <div id="salvagers"></div>
+    <p id="about"></p>
+    <h2>Start at</h2>
+    <div id="starts"></div>
+    <div id="loading" role="progressbar" aria-label="Loading" aria-valuemin="0" aria-valuemax="100"><div id="bar"></div></div>
+    <p id="problem" role="alert" hidden></p>
+    <button id="play" type="button" hidden>Play</button>
+    <details><summary>Controls</summary>
+      <dl>
+        <dt>WASD</dt><dd>Move</dd><dt>Mouse</dt><dd>Look</dd><dt>Shift</dt><dd>Sprint</dd>
+        <dt>Space</dt><dd>Jump. Hold it facing a ledge to climb</dd>
+        <dt>C</dt><dd>Crouch. Slide when running</dd>
+        <dt>Q</dt><dd>Fire the grapple. The dot turns amber when it can hold. Space leaps off, Q lets go</dd>
+        <dt>In water</dt><dd>C dives, Space rises or climbs out</dd>
+        <dt>Right button</dt><dd>Aim</dd><dt>V</dt><dd>Swap shoulder</dd>
+        <dt>R</dt><dd>Back to the start</dd><dt>F3</dt><dd>Debug panel</dd><dt>Esc</dt><dd>Pause</dd>
+      </dl>
+      <p>Controller: sticks move and look, press the left stick to sprint, A jumps, B crouches or dives, left bumper fires the grapple, left trigger aims.</p>
+    </details>
+    <details><summary>Settings</summary><div id="settings"></div></details>
+  </main>
+  <script type="module" src="/src/main.js"></script>
+</body>
+</html>
