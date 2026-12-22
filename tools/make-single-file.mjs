@@ -5,6 +5,7 @@ import path from 'node:path';
 const dist = 'dist', out = 'playable/WEBNITE.html';
 let html = fs.readFileSync(`${dist}/index.html`, 'utf8');
 const models = Object.fromEntries(fs.readdirSync(`${dist}/assets/models`).map((f) => [path.parse(f).name, `data:model/gltf-binary;base64,${fs.readFileSync(`${dist}/assets/models/${f}`).toString('base64')}`]));
+if (fs.readdirSync(`${dist}/assets`).filter((f) => f.endsWith('.js')).length !== 1) throw new Error('The build has more than one script, so one file could not run alone.');
 let script = '';
 html = html.replace(/<script type="module"[^>]*src="\.\/([^"]+)"[^>]*><\/script>/, (_, f) => { script = fs.readFileSync(`${dist}/${f}`, 'utf8').replaceAll('</script', '<\\/script'); return ''; });
 html = html.replace(/<link rel="stylesheet"[^>]*href="\.\/([^"]+)"[^>]*>/, (_, f) => `<style>${fs.readFileSync(`${dist}/${f}`, 'utf8')}</style>`);
