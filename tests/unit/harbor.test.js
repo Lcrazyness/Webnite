@@ -3,7 +3,7 @@ import config from '../../config/movement.json' with { type: 'json' };
 import { emptyCommand } from '../../shared/rules/player.js';
 import { createRandom } from '../../shared/sim/random.js';
 import { Simulation, STEP } from '../../shared/sim/simulation.js';
-import { testGrounds } from '../../shared/world/harbor.js';
+import { testGrounds } from '../../shared/world/grounds.js';
 import { initPhysics } from '../../shared/world/physics.js';
 
 beforeAll(() => initPhysics());

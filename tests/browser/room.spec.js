@@ -10,7 +10,7 @@ function watch(page) {
 const read = (page) => page.evaluate(() => { const { player: p, game } = window.webnite; return { x: p.position.x, y: p.position.y, z: p.position.z, speed: p.flatSpeed, state: p.state, paused: game.loop.paused }; });
 
 test.beforeEach(async ({ page }) => {
-  await page.addInitScript(() => { try { localStorage['webnite.settings'] ??= JSON.stringify({ start: 'room' }); } catch { /* Blocked on purpose in one test. */ } });
+  await page.addInitScript(() => { try { localStorage['webnite.settings'] ??= JSON.stringify({ start: 'room', mode: 'explore' }); } catch { /* Blocked on purpose in one test. */ } });
 });
 
 test('loads, plays, pauses and resumes without console errors', async ({ page }) => {
@@ -115,7 +115,7 @@ test('shoulder swap moves the camera across and reset returns to the start', asy
   await expect.poll(async () => Math.abs((await read(page)).z - start.z)).toBeGreaterThan(3);
   await page.keyboard.up('KeyW');
   await expect.poll(async () => (await read(page)).speed).toBeLessThan(0.1);
-  await page.keyboard.press('KeyR');
+  await page.keyboard.press('KeyT');
   await expect.poll(async () => Math.abs((await read(page)).z - start.z)).toBeLessThan(0.1);
 });
 

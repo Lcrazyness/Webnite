@@ -185,12 +185,41 @@ export function swing(p, { pitch, roll, rush, time }) {
   const sway = Math.sin(time * 2.6) * 0.04;
   set(p, HIP, 0, -0.02, 0);
   set(p, HIP_TURN, pitch * 0.75 - rush * 0.22, 0.1, roll * 0.75);
-  set(p, CHEST, pitch * 0.15 + rush * 0.08, -0.12, roll * 0.15 + sway * 0.4);
+  set(p, CHEST, pitch * 0.15 + rush * 0.08, 0.12, roll * 0.15 + sway * 0.4);
   set(p, HEAD, -pitch * 0.7 - 0.05, 0.05, -roll * 0.6);
   trail(p, 0, 0.1 - roll * 0.3, 0.8, 0.12 + 0.3 * rush + sway, 0.45);
   trail(p, 1, -0.07 - roll * 0.3, 0.62, 0.3 * rush - 0.12 - sway, 0.8);
-  set(p, HAND[0], 0.24, -0.16 + sway, 0.1 - rush * 0.18, 0.3);
-  set(p, HAND[1], -0.02, 0.5, 0.1, 1);
-  set(p, ELBOW[0], 0.8, -0.5, -0.5);
-  set(p, ELBOW[1], -0.9, -0.2, 0.2);
+  set(p, HAND[1], -0.24, -0.16 + sway, 0.1 - rush * 0.18, 0.3);
+  set(p, HAND[0], 0.02, 0.5, 0.1, 1);
+  set(p, ELBOW[1], -0.8, -0.5, -0.5);
+  set(p, ELBOW[0], 0.9, -0.2, 0.2);
+}
+
+/** Both hands on the gun: `point` 0 carries it across the body, 1 levels it. The animator puts the left hand on the front grip. */
+export function armed(p, k, point) {
+  if (k <= 0) return;
+  const swing = p[HAND[1] + 2] * 0.12, right = [lerp(0.05, 0.02, point), lerp(-0.4, -0.07, point), lerp(0.16, 0.25, point) + swing * (1 - point), 1];
+  for (let n = 0; n < 4; n++) p[HAND[1] + n] = lerp(p[HAND[1] + n], right[n], k);
+  p[HAND[0] + 3] = lerp(p[HAND[0] + 3], 0.8, k);
+  [-0.75, -1, -0.35].forEach((e, n) => { p[ELBOW[1] + n] = lerp(p[ELBOW[1] + n], e, k); });
+  [0.5, -1, 0].forEach((e, n) => { p[ELBOW[0] + n] = lerp(p[ELBOW[0] + n], e, k); });
+  // Turn the left shoulder forward behind the gun.
+  const blade = 0.5 * k * point;
+  p[CHEST + 1] = p[CHEST + 1] * (1 - 0.75 * k) - blade;
+  p[HEAD + 1] = p[HEAD + 1] * (1 - 0.75 * k) + blade;
+  p[CHEST] += 0.07 * k * point;
+}
+
+/** Knocked out: down on the knees, folded over. */
+export function down(p) {
+  set(p, HIP, 0, -0.6, 0);
+  set(p, HIP_TURN, 0.35, 0.1, 0.06);
+  set(p, CHEST, 0.85, 0.1, 0.1);
+  set(p, HEAD, 0.6, 0.15, 0.1);
+  set(p, FOOT[0], 0.14, 0.05, -0.36, 1.35);
+  set(p, FOOT[1], -0.12, 0.05, -0.42, 1.35);
+  set(p, HAND[0], 0.05, -0.46, 0.12, 0.35);
+  set(p, HAND[1], -0.06, -0.44, 0.16, 0.35);
+  set(p, ELBOW[0], 0.6, 0, -1);
+  set(p, ELBOW[1], -0.6, 0, -1);
 }

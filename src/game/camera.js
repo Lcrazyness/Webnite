@@ -33,14 +33,17 @@ export class FollowCamera {
   }
 
   /** The point under the crosshair, never one behind the player. */
-  aimPoint(feet, distance = 45, d = this.forward) {
+  aimPoint(feet, distance = 45, d = this.forward, shooter = null) {
     const from = this.camera.position;
     const skip = Math.max(0, (feet.x - from.x) * d.x + (feet.y + 1.2 - from.y) * d.y + (feet.z - from.z) * d.z) + 0.3;
     this.sight.origin = { x: from.x + d.x * skip, y: from.y + d.y * skip, z: from.z + d.z * skip };
     this.sight.dir = { x: d.x, y: d.y, z: d.z };
-    const hit = this.world.castRay(this.sight, distance, true, RAPIER.QueryFilterFlags.ONLY_FIXED), t = skip + (hit ? hit.timeOfImpact : distance);
+    const hit = this.world.castRay(this.sight, distance, true, shooter ? undefined : RAPIER.QueryFilterFlags.ONLY_FIXED, undefined, shooter?.body.collider), t = skip + (hit ? hit.timeOfImpact : distance);
     return { x: from.x + d.x * t, y: from.y + d.y * t, z: from.z + d.z * t };
   }
+
+  /** What a shot should aim at; other players count. */
+  shotPoint(feet, player) { return this.aimPoint(feet, 90, this.forward, player); }
 
   /** Like aimPoint, but nudged onto a nearby hold when the exact shot would miss. */
   hookPoint(feet, player) {
@@ -70,7 +73,7 @@ export class FollowCamera {
 
   /** @returns {number} how solid the followed character should look, 0 to 1 */
   update(dt, feet, player, settings) {
-    const low = player.state === 'slide' || player.crouched, swims = player.state === 'swim';
+    const low = player.state === 'slide' || player.state === 'down' || player.crouched, swims = player.state === 'swim';
     this.aim += ((player.aiming ? 1 : 0) - this.aim) * damp(config.aimRate, dt);
     this.boost += ((Math.hypot(player.flatSpeed, player.state === 'swing' ? player.velocity.y : 0) > 7 && !player.aiming ? 1 : 0) - this.boost) * damp(5, dt);
     this.sideNow += (this.side - this.sideNow) * damp(config.shoulderSwapRate, dt);

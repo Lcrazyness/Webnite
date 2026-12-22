@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.3.0 (2026-12-22): Milestone 3, one weapon and one bot
+
+### Added
+- Duels: first to two rounds against a bot in a new walled yard, with a countdown, 90-second rounds, a results card and Play again.
+- The rivet gun: 30 rounds, reload, spread, kick, falloff and headshots. The crosshair shows spread and turns red when scenery blocks the shot.
+- Health, three armor plates, damage from long falls and from drowning.
+- A bot for each salvager with its own personality. Odile darts and slides, Bartholomew holds long angles, Juno charges, Tobin works around to your side.
+- Bots see only what is in view, react after a delay and aim with human-like error. They play through the same commands as a person.
+- Levels and ranks, saved in the browser. Casual bots improve with your level. Ranked bots improve with your rank and are always a step harder.
+- Leaving or closing a ranked duel early counts as a loss.
+- Gun model, two-handed poses, reload, knockout, tracers, sparks, hit marks and arrows showing where damage came from.
+- `node tools/duel-lab.mjs`, which plays bot duels without a screen to check balance.
+
+### Changed
+- R reloads. Back to the start moved to T and works only when exploring.
+- The test room and harbor are now under Explore.
+- The grapple moved to the left arm, because the right hand holds the gun.
+
 ## 0.2.0 (2026-12-22): Milestone 2, grapple and swimming
 
 ### Added

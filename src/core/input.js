@@ -4,9 +4,9 @@ import { settings } from './settings.js';
 
 const KEYS = {
   KeyW: 'forward', ArrowUp: 'forward', KeyS: 'back', ArrowDown: 'back', KeyA: 'left', ArrowLeft: 'left', KeyD: 'right', ArrowRight: 'right',
-  ShiftLeft: 'sprint', ShiftRight: 'sprint', Space: 'jump', KeyC: 'crouch', KeyQ: 'grapple', KeyV: 'shoulder', Escape: 'pause', F3: 'debug', KeyR: 'reset',
+  ShiftLeft: 'sprint', ShiftRight: 'sprint', Space: 'jump', KeyC: 'crouch', KeyQ: 'grapple', KeyV: 'shoulder', Escape: 'pause', F3: 'debug', KeyR: 'reload', KeyT: 'reset',
 };
-const PAD = { jump: 0, crouch: 1, grapple: 4, aim: 6, pause: 9, sprint: 10, shoulder: 13 };
+const PAD = { jump: 0, crouch: 1, grapple: 4, reload: 2, fire: 7, aim: 6, pause: 9, sprint: 10, shoulder: 13 };
 const LOOK = 0.0022, PAD_LOOK = 3.2, DEAD = 0.16;
 
 export class Input {
@@ -27,9 +27,10 @@ export class Input {
       if (!this.active) return;
       // Without pointer lock (some embedded pages refuse it) holding a button looks around.
       if (!this.locked) { this.dragging = true; this.capture(); }
+      if (e.button === 0) this.#press('fire');
       if (e.button === 2) this.#press('aim');
     });
-    addEventListener('mouseup', (e) => { this.dragging = false; if (e.button === 2) this.held.delete('aim'); });
+    addEventListener('mouseup', (e) => { this.dragging = false; if (e.button === 0) this.held.delete('fire'); if (e.button === 2) this.held.delete('aim'); });
     surface.addEventListener('contextmenu', (e) => e.preventDefault());
     document.addEventListener('pointerlockchange', () => {
       const was = this.locked;
@@ -123,6 +124,8 @@ export class Input {
     c.jump = on('jump');
     c.sprint = on('sprint') || this.padSprint;
     c.grapple = on('grapple');
+    c.fire = on('fire');
+    c.reload = on('reload');
     c.crouch = settings.toggleCrouch ? this.toggles.crouch : on('crouch');
     c.aim = settings.toggleAim ? this.toggles.aim : on('aim');
     if (settings.toggleCrouch && (c.jump || c.sprint) && !this.taps.has('crouch')) this.toggles.crouch = c.crouch = false;

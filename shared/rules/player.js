@@ -2,6 +2,8 @@
 import config from '../../config/movement.json' with { type: 'json' };
 import { angleTo, approach, clamp, lerp } from '../sim/math.js';
 import { Body } from './body.js';
+import combat from '../../config/combat.json' with { type: 'json' };
+import { Health } from './health.js';
 import { Grapple } from './grapple.js';
 import { findLedge, stepMantle } from './mantle.js';
 import { Swimming } from './swim.js';
@@ -12,9 +14,10 @@ const JUMP_SPEED = Math.sqrt(2 * air.gravity * jump.height);
 /**
  * One step of player input. Move axes are relative to `yaw`, the direction the camera looks.
  * @typedef {{moveX: number, moveZ: number, yaw: number, pitch: number, jump: boolean, sprint: boolean, crouch: boolean, aim: boolean, walk: boolean, grapple: boolean,
- * aimAt: null | {x: number, y: number, z: number}}} Command `aimAt` is the point under the crosshair.
+ * fire: boolean, reload: boolean, aimAt: null | {x: number, y: number, z: number}, shootAt: null | {x: number, y: number, z: number}}} Command
+ * `aimAt` is where the hook should go and `shootAt` the point under the crosshair.
  */
-export const emptyCommand = () => ({ moveX: 0, moveZ: 0, yaw: 0, pitch: 0, jump: false, sprint: false, crouch: false, aim: false, walk: false, grapple: false, aimAt: null });
+export const emptyCommand = () => ({ moveX: 0, moveZ: 0, yaw: 0, pitch: 0, jump: false, sprint: false, crouch: false, aim: false, walk: false, grapple: false, fire: false, reload: false, aimAt: null, shootAt: null });
 
 export class Player {
   /** @param {string} id */
@@ -29,7 +32,11 @@ export class Player {
     this.water = water;
     this.grapple = new Grapple(world);
     this.swimming = new Swimming();
-    /** @type {'ground'|'air'|'slide'|'mantle'|'swing'|'swim'} */
+    this.health = new Health();
+    /** @type {null | import('./weapon.js').Weapon} */
+    this.weapon = null;
+    this.safe = false; // True for bystanders, who cannot be hurt.
+    /** @type {'ground'|'air'|'slide'|'mantle'|'swing'|'swim'|'down'} */
     this.state = 'air';
     this.crouched = this.sprinting = this.aiming = false;
     this.climb = null;
@@ -47,6 +54,29 @@ export class Player {
 
   /** How far the feet are below the surface. */
   get depth() { return this.water.height - this.position.y; }
+
+  get alive() { return this.health.alive; }
+
+  /** Lose health. `from` is whoever did it, or null for falls and drowning. */
+  hurt(amount, { from = null, head = false, pierce = false } = {}) {
+    if (this.safe || !this.alive) return;
+    const { taken, broke } = this.health.hurt(amount, pierce);
+    this.events.emit('playerHurt', { player: this, from, head, taken, broke });
+    if (this.alive) return;
+    this.grapple.drop();
+    this.state = 'down';
+    this.climb = null;
+    this.aiming = this.sprinting = false;
+    this.body.collider.setEnabled(false);
+    this.events.emit('playerFell', { player: this, from, head });
+  }
+
+  /** Full health, armor and ammo. */
+  refresh() {
+    this.health.reset();
+    this.weapon?.reset();
+    this.body.collider.setEnabled(true);
+  }
 
   /** Put the player somewhere, standing still. */
   teleport([x, y, z], yaw = this.yaw) {
@@ -74,7 +104,11 @@ export class Player {
     this.pitch = cmd.pitch;
     this.aiming = cmd.aim;
 
+    if (!this.alive) return this.#stepDown(dt);
+    this.weapon?.step(this, cmd, dt);
     if (this.state !== 'swim') this.swimming.breathe(this, dt);
+    if (this.swimming.breath <= 0 && this.swimming.diving) this.hurt(combat.drownPerSecond * dt, { pierce: true });
+    if (!this.alive) return;
     if (this.state === 'mantle') { this.grapple.cool(dt); return this.#stepMantle(dt); }
 
     // Wish direction in world space. Forward is where the camera looks.
@@ -115,7 +149,7 @@ export class Player {
   #stepGround(cmd, wx, wz, amount, crouchPressed, dt) {
     const v = this.velocity;
     const forward = wx * Math.sin(cmd.yaw) + wz * Math.cos(cmd.yaw);
-    this.sprinting = cmd.sprint && !cmd.aim && !this.crouched && amount > 0.5 && forward > 0.3;
+    this.sprinting = cmd.sprint && !cmd.aim && !(cmd.fire && this.weapon) && !this.crouched && amount > 0.5 && forward > 0.3;
     if (crouchPressed && !this.crouched && this.flatSpeed >= slide.minEntrySpeed) return this.#startSlide();
 
     if (cmd.crouch) this.crouched = true;
@@ -279,6 +313,16 @@ export class Player {
     // Holding crouch on touchdown flows straight into a slide.
     if (this.crouchHeld && !hard && this.flatSpeed >= slide.minEntrySpeed) this.#startSlide();
     if (height > landing.softHeight) this.events.emit('playerLanded', { player: this, height, hard, hurts: height > landing.damageHeight });
+    if (height > combat.fall.from) this.hurt((height - combat.fall.from) * combat.fall.perMeter, { pierce: true });
+  }
+
+  /** Knocked out: settle on the floor and stay there. */
+  #stepDown(dt) {
+    const v = this.velocity;
+    const k = Math.exp(-5 * dt);
+    v.x *= k; v.z *= k;
+    v.y = Math.max(v.y - air.gravity * dt, this.depth > 0.6 ? -0.6 : -air.terminalSpeed);
+    if (this.body.fly(this.position, v.x * dt, v.y * dt, v.z * dt).grounded) v.y = 0;
   }
 
   #accelerate(tx, tz, step) {
@@ -290,7 +334,7 @@ export class Player {
   #turn(wx, wz, moving, dt) {
     let target = this.yaw, rate = ground.turnRate;
     if (this.state === 'slide') target = Math.atan2(this.velocity.x, this.velocity.z);
-    else if (this.aiming) { target = this.lookYaw; rate = ground.aimTurnRate; } else if (moving) target = Math.atan2(wx, wz);
+    else if (this.aiming || this.weapon?.hot > 0) { target = this.lookYaw; rate = ground.aimTurnRate; } else if (moving) target = Math.atan2(wx, wz);
     this.yaw += angleTo(this.yaw, target) * (1 - Math.exp(-rate * dt));
   }
 }

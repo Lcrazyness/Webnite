@@ -44,10 +44,10 @@ export class GrappleLine {
     this.out = 0;
   }
 
-  /** Strap the launcher to a fresh model's right forearm. The model must still be in its bind pose. */
+  /** Strap the launcher to a fresh model's left forearm. The model must still be in its bind pose. */
   wear(model) {
     const s = parts(), launcher = new THREE.Group();
-    const elbow = model.getObjectByName('foreArmR').getWorldPosition(new THREE.Vector3()), wrist = model.getObjectByName('handR').getWorldPosition(new THREE.Vector3());
+    const elbow = model.getObjectByName('foreArmL').getWorldPosition(new THREE.Vector3()), wrist = model.getObjectByName('handL').getWorldPosition(new THREE.Vector3());
     const drum = new THREE.Mesh(s.drum, s.toon), barrel = new THREE.Mesh(s.barrel, s.toon);
     drum.position.set(0, -0.06, 0); barrel.position.set(0, 0.03, 0.012);
     drum.castShadow = true;
@@ -56,8 +56,8 @@ export class GrappleLine {
     launcher.position.copy(elbow).lerp(wrist, 0.68).add(new THREE.Vector3(0, 0.005, 0.052).applyQuaternion(launcher.quaternion));
     model.add(launcher);
     model.updateMatrixWorld(true);
-    model.getObjectByName('foreArmR').attach(launcher);
-    this.wrist = model.getObjectByName('handR');
+    model.getObjectByName('foreArmL').attach(launcher);
+    this.wrist = model.getObjectByName('handL');
   }
 
   draw(dt, grapple) {

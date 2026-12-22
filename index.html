@@ -11,25 +11,37 @@
   <canvas id="view" aria-label="Game view"></canvas>
 
   <div id="hud" hidden>
-    <div id="dot"></div>
+    <div id="cross"><i></i><i></i><i></i><i></i><div id="dot"></div><div id="mark"></div></div>
+    <div id="arrows"></div>
+    <p id="banner" role="status" hidden></p>
+    <div id="score" hidden><span id="score-you"></span><strong id="score-now"></strong><span id="score-foe"></span></div>
     <p id="course" hidden></p>
     <div id="breath" hidden><span>Breath</span><div id="breath-track"><div id="breath-bar"></div></div></div>
     <div id="grapple"><strong>Q</strong><span id="grapple-state">Grapple ready</span><div id="grapple-bar"></div></div>
-    <div id="readout"><p><strong id="speed">0.0</strong> m/s</p><p id="state">standing</p><p id="event" role="status"></p></div>
+    <div id="gun"><strong id="ammo">30</strong><span id="gun-state">Rivet gun</span><div id="gun-bar"></div></div>
+    <div id="readout"><div id="health"><div id="plates"><i></i><i></i><i></i></div><div id="health-track"><div id="health-bar"></div></div><strong id="health-now">100</strong></div><p><span id="state">standing</span> <span id="speed">0.0</span> m/s</p><p id="event" role="status"></p></div>
   </div>
   <pre id="debug" hidden></pre>
 
   <main id="menu">
     <h1>WEBNITE</h1>
-    <p id="title-note">Movement, grapple and swimming</p>
-    <h2>Salvager</h2>
-    <div id="salvagers"></div>
-    <p id="about"></p>
-    <h2>Start at</h2>
-    <div id="starts"></div>
+    <p id="title-note">Loading</p>
+    <div id="setup">
+      <h2>Salvager</h2>
+      <div id="salvagers"></div>
+      <p id="about"></p>
+      <h2>Mode</h2>
+      <div id="modes"></div>
+      <div id="duel-setup">
+        <label id="foe-row"><span>Opponent</span><select id="foe"></select></label>
+        <p id="foe-about"></p>
+      </div>
+      <div id="explore-setup"><div id="starts"></div></div>
+    </div>
     <div id="loading" role="progressbar" aria-label="Loading" aria-valuemin="0" aria-valuemax="100"><div id="bar"></div></div>
     <p id="problem" role="alert" hidden></p>
     <button id="play" type="button" hidden>Play</button>
+    <button id="leave" type="button" hidden>Main menu</button>
     <details><summary>Controls</summary>
       <dl>
         <dt>WASD</dt><dd>Move</dd><dt>Mouse</dt><dd>Look</dd><dt>Shift</dt><dd>Sprint</dd>
@@ -37,13 +49,25 @@
         <dt>C</dt><dd>Crouch. Slide when running</dd>
         <dt>Q</dt><dd>Fire the grapple. The dot turns amber when it can hold. Space leaps off, Q lets go</dd>
         <dt>In water</dt><dd>C dives, Space rises or climbs out</dd>
+        <dt>Left button</dt><dd>Shoot</dd><dt>R</dt><dd>Reload</dd>
         <dt>Right button</dt><dd>Aim</dd><dt>V</dt><dd>Swap shoulder</dd>
-        <dt>R</dt><dd>Back to the start</dd><dt>F3</dt><dd>Debug panel</dd><dt>Esc</dt><dd>Pause</dd>
+        <dt>T</dt><dd>Back to the start, when exploring</dd><dt>F3</dt><dd>Debug panel</dd><dt>Esc</dt><dd>Pause</dd>
       </dl>
-      <p>Controller: sticks move and look, press the left stick to sprint, A jumps, B crouches or dives, left bumper fires the grapple, left trigger aims.</p>
+      <p>Controller: sticks move and look, press the left stick to sprint, A jumps, B crouches or dives, left bumper fires the grapple, X reloads, left trigger aims, right trigger shoots.</p>
     </details>
     <details><summary>Settings</summary><div id="settings"></div></details>
   </main>
+  <section id="result" aria-labelledby="result-title" hidden>
+    <h1 id="result-title"></h1>
+    <p id="result-score"></p>
+    <dl id="result-stats"></dl>
+    <p id="result-xp"></p>
+    <div id="result-track"><div id="result-bar"></div></div>
+    <p id="result-rank"></p>
+    <p id="result-next"></p>
+    <button id="rematch" type="button">Play again</button>
+    <button id="to-menu" type="button">Main menu</button>
+  </section>
   <script type="module" src="/src/main.js"></script>
 </body>
 </html>

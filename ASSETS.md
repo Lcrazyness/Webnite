@@ -5,7 +5,8 @@
 |---|---|
 | Four salvager models in `public/assets/models/` | Built from scratch by the scripts in `tools/blender/` |
 | Animation | Written in code in `src/render/` |
-| Test room, harbor, water, grapple, signs, sky and page icon | Written in code |
+| Rivet gun, tracers and sparks | Written in code in `src/render/` |
+| Test room, harbor, duel yard, water, grapple, signs, sky and page icon | Written in code |
 
 No outside models, textures, sounds, music or fonts are used. Text uses fonts already on the player's device.
 
@@ -14,6 +15,7 @@ No outside models, textures, sounds, music or fonts are used. Text uses fonts al
 |---|---|---|
 | three | 0.188.0 | MIT |
 | @dimforge/rapier3d-compat | 0.21.0 | Apache-2.0 |
+| @recast-navigation/core and generators | 0.44.0 | MIT. They include Recast Navigation, zlib license |
 | Meshopt decoder, included with three | with three 0.188.0 | MIT |
 
 ## Development tools, not shipped

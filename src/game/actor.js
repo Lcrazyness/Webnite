@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { angleTo, clamp, lerp } from '../../shared/sim/math.js';
 import { Animator } from '../render/animator.js';
+import { createGun, MUZZLE } from '../render/gun.js';
 import { GrappleLine } from '../render/grappleLine.js';
 import { createSalvager } from '../render/salvager.js';
 
@@ -16,6 +17,8 @@ export class Actor {
     this.stepOffset = 0;
     this.lastY = null;
     this.line = new GrappleLine();
+    this.gun = createGun();
+    this.muzzle = new THREE.Vector3();
     this.capture();
     this.wear(who);
   }
@@ -28,6 +31,7 @@ export class Actor {
     this.salvager = createSalvager(who);
     this.animator = new Animator(this.salvager.model, who, this.seed);
     this.line.wear(this.salvager.model);
+    this.salvager.model.add(this.gun);
     parent?.add(this.salvager.model);
   }
 
@@ -41,6 +45,15 @@ export class Actor {
     const hit = this.player.body.floor(x, y + 0.6, z, 1.15);
     return hit && hit.timeOfImpact > 0 ? { height: y + 0.6 - hit.timeOfImpact, normal: hit.normal } : null;
   };
+
+  /** Show or hide everything belonging to this player. */
+  show(on) { this.salvager.model.visible = on; this.line.group.visible &&= on; }
+
+  /** World position of the end of the barrel. */
+  barrel() {
+    this.gun.updateWorldMatrix(true, false);
+    return this.muzzle.set(0, 0.066, MUZZLE).applyMatrix4(this.gun.matrixWorld);
+  }
 
   /** @param {number} alpha How far we are between the last two steps, 0 to 1. */
   draw(dt, alpha) {
@@ -59,9 +72,13 @@ export class Actor {
     model.rotation.y = yaw;
     this.animator.update(dt, {
       state: player.state, yaw, lookYaw: player.lookYaw, pitch: player.pitch, velocity: player.velocity,
-      crouched: player.crouched, aiming: player.aiming, climb: player.climb,
+      crouched: player.crouched, aiming: player.aiming || player.weapon?.hot > 0,
+      gun: player.weapon ? { reload: player.weapon.reloaded } : null, climb: player.climb,
       diving: player.state === 'swim' && player.swimming.diving, rope: player.grapple.phase === 'idle' ? null : player.grapple.hook, position: drawn, floorAt: this.floorAt,
     });
+    this.gun.visible = !!player.weapon;
+    this.gun.position.copy(this.animator.gun.at);
+    this.gun.quaternion.copy(this.animator.gun.turn);
     this.line.draw(dt, player.grapple, this.salvager.model);
   }
 }

@@ -11,6 +11,7 @@ test('Q swings from the first bar and Space leaps off', async ({ page }) => {
   const problems = [];
   page.on('pageerror', (e) => problems.push(e.message));
   await page.goto('/');
+  await page.getByRole('button', { name: 'Explore' }).click();
   await page.getByRole('button', { name: 'Harbor' }).click();
   await page.getByRole('button', { name: 'Play' }).click();
   await put(page, [-12, 0, 42], 0, 0.63);
@@ -25,6 +26,7 @@ test('Q swings from the first bar and Space leaps off', async ({ page }) => {
 
 test('C dives below the surface, the view changes and Space comes back up', async ({ page }) => {
   await page.goto('/');
+  await page.getByRole('button', { name: 'Explore' }).click();
   await page.getByRole('button', { name: 'Play' }).click();
   await put(page, [-20, -1, 50], 0, -0.2);
   const diving = () => page.evaluate(() => { const { player: p } = window.webnite; return `${p.state} ${p.swimming.diving}`; });

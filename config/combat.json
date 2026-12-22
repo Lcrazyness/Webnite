@@ -1,0 +1,11 @@
+{
+  "health": 100, "plates": 3, "plateHealth": 25, "headshot": 1.5, "headSize": 0.3,
+  "fall": { "from": 8, "perMeter": 12 }, "drownPerSecond": 8,
+  "rivet": {
+    "name": "Rivet gun", "damage": 14, "perSecond": 8, "magazine": 30, "reloadSeconds": 2.4, "range": 90,
+    "falloffFrom": 32, "falloffTo": 70, "falloffShare": 0.6,
+    "spread": { "hip": 1.9, "aim": 0.5, "crouch": 0.75, "moving": 0.9, "air": 2.2, "perShot": 0.22, "most": 1.8, "recover": 5 },
+    "kick": { "up": 0.32, "side": 0.16 }
+  },
+  "duel": { "roundsToWin": 2, "countdownSeconds": 3, "roundSeconds": 90, "afterSeconds": 3, "outsideSeconds": 5 }
+}

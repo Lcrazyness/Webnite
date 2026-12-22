@@ -1,6 +1,7 @@
 // Watches a player's movement state and poses its model to match.
 import * as THREE from 'three';
 import { angleTo, clamp, damp, lerp, smooth } from '../../shared/sim/math.js';
+import { FOREGRIP } from './gun.js';
 import { Rig } from './rig.js';
 import { Springs } from './springs.js';
 import * as pose from './poses.js';
@@ -10,7 +11,8 @@ const q = new THREE.Quaternion(), e = new THREE.Euler(0, 0, 0, 'YXZ');
 const v = new THREE.Vector3(), pole = new THREE.Vector3();
 const KNEE = new THREE.Vector3(0, 0, 1), ELBOW_BIND = new THREE.Vector3(0, 0, -1);
 const euler = (x, y, z) => q.setFromEuler(e.set(x, y, z));
-const NAMES = ['L', 'R'];
+const NAMES = ['L', 'R'], UP = new THREE.Vector3(0, 1, 0), ORIGIN = new THREE.Vector3();
+const turnTo = new THREE.Matrix4(), reachFor = new THREE.Vector3(), belt = new THREE.Vector3(), drum = new THREE.Vector3();
 
 export class Animator {
   /** @param {THREE.Object3D} model @param {string} who @param {number} seed Desynchronises idles. */
@@ -22,7 +24,10 @@ export class Animator {
     this.phase = 0;
     this.pose = pose.createPose();
     this.layer = pose.createPose();
-    this.weights = { idle: 1, stride: 0, slide: 0, air: 0, mantle: 0, swim: 0, swing: 0 };
+    this.weights = { idle: 1, stride: 0, slide: 0, air: 0, mantle: 0, swim: 0, swing: 0, down: 0 };
+    this.armed = this.kick = this.kickSpeed = 0;
+    /** Where the gun is, in model space. */
+    this.gun = { at: new THREE.Vector3(), turn: new THREE.Quaternion(), grip: new THREE.Vector3() };
     this.stroke = this.go = this.deep = this.climbAngle = this.rope = 0;
     this.hang = { pitch: 0, roll: 0 };
     this.ropeAt = new THREE.Vector3();
@@ -45,13 +50,15 @@ export class Animator {
     this.gripped = 0;
   }
 
+  fired() { this.kickSpeed += 1.1; }
+
   jumped() { this.lead = this.phase < 0.5 ? -1 : 1; }
 
   landed(height, hard) { this.squashSpeed += hard ? 9.5 : clamp(1.5 + height * 1.6, 0, 6); }
 
   /**
    * @param {object} s What the body is doing: state, yaw, lookYaw, pitch, velocity (world), crouched, aiming,
-   * climb, diving, rope (hook position or null), position (drawn feet), floorAt(x, y, z) -> {height, slope} | null
+   * climb, diving, rope (hook position or null), gun ({reload: 0..1} or null), position (drawn feet), floorAt(x, y, z) -> {height, slope} | null
    */
   update(dt, s) {
     dt = Math.min(dt, 0.05);
@@ -77,10 +84,10 @@ export class Animator {
 
     const moving = s.state === 'ground' && this.speed > 0.25;
     const goal = s.state === 'ground' ? (moving ? 'stride' : 'idle') : s.state;
-    const rate = { idle: 11, stride: 14, slide: 16, air: 13, mantle: 18, swim: 9, swing: 14 }[goal];
+    const rate = { idle: 11, stride: 14, slide: 16, air: 13, mantle: 18, swim: 9, swing: 14, down: 8 }[goal];
     for (const name in this.weights) this.weights[name] += ((name === goal ? 1 : 0) - this.weights[name]) * damp(rate, dt);
     this.crouch += ((s.crouched && s.state === 'ground' ? 1 : 0) - this.crouch) * damp(13, dt);
-    this.aim += ((s.aiming && ['ground', 'air'].includes(s.state) ? 1 : 0) - this.aim) * damp(14, dt);
+    this.aim += ((s.aiming && ['ground', 'air', 'swing', 'slide'].includes(s.state) ? 1 : 0) - this.aim) * damp(14, dt);
     this.lean += (clamp(this.turnRate * this.speed * 0.011, -0.3, 0.3) - this.lean) * damp(9, dt);
 
     // Quick steps in place while turning on the spot, true strides otherwise.
@@ -100,10 +107,14 @@ export class Animator {
       this.hang.roll += (clamp(Math.atan2(-this.ropeAt.x, up), -0.8, 0.8) - this.hang.roll) * k;
     }
 
+    this.armed += ((s.gun && !['swim', 'mantle', 'down'].includes(s.state) ? 1 : 0) - this.armed) * damp(13, dt);
+
     const h = dt / 2;
     for (let i = 0; i < 2; i++) {
       this.squashSpeed += (-this.squash * 190 - this.squashSpeed * 17) * h;
       this.squash += this.squashSpeed * h;
+      this.kickSpeed += (-this.kick * 420 - this.kickSpeed * 30) * h;
+      this.kick += this.kickSpeed * h;
     }
   }
 
@@ -130,11 +141,13 @@ export class Animator {
     });
     add('slide', () => pose.slide(layer, { time: this.time }));
     add('air', () => pose.air(layer, { rise: s.velocity.y, time: this.time, lead: this.lead }));
+    add('down', () => pose.down(layer));
     add('swim', () => pose.swim(layer, { phase: this.stroke, time: this.time + this.seed, go: this.go, deep: this.deep, climb: this.climbAngle }));
     add('swing', () => pose.swing(layer, { ...this.hang, rush: clamp(this.velocity.z / 12, -1, 1), time: this.time }));
     if (s.climb) this.climbTime = s.climb.time / s.climb.seconds;
     add('mantle', () => pose.mantle(layer, { t: this.climbTime ?? 1 }));
-    pose.aim(out, this.aim);
+    pose.aim(out, this.aim * (1 - this.armed));
+    pose.armed(out, this.armed, this.aim);
 
     out[HIP_TURN + 2] -= this.lean;
     out[CHEST + 2] -= this.lean * 0.4;
@@ -185,7 +198,8 @@ export class Animator {
 
     this.gripped = lerp(this.gripped, s.climb && this.climbTime < 0.72 ? 1 : 0, 0.3);
     if (s.climb) this.climbEdge = s.climb.edge;
-    for (const i of [0, 1]) { this.#arm(i, s); this.#leg(i); }
+    // The right hand places the gun; the left hand then reaches for it.
+    for (const i of [1, 0]) { this.#arm(i, s, tip, twist); this.#leg(i); }
   }
 
   #turnHips() {
@@ -193,7 +207,7 @@ export class Animator {
     j.bone.quaternion.multiplyQuaternions(j.parentInv, j.turn).multiply(j.bindQ);
   }
 
-  #arm(i, s) {
+  #arm(i, s, tip, twist) {
     const { rig, pose: p } = this, n = NAMES[i], side = i ? -1 : 1, h = HAND[i];
     const raise = clamp((p[h + 1] + 0.2) * 0.7, 0, 0.35);
     rig.turn('clavicle' + n, euler(0, 0, side * raise));
@@ -206,12 +220,14 @@ export class Animator {
       const x = dx * cos - dz * sin + side * 0.21, z = dx * sin + dz * cos + 0.05, y = g.y - s.position.y + 0.035;
       v.lerp(from.set(x, y, z), smooth(this.gripped));
     }
-    // The right arm points along the rope while it is out.
-    if (i && this.rope > 0.01) v.lerp(from.addScaledVector(this.ropeAt, 0.56), this.rope);
+    if (!i && this.armed > 0.01) v.lerp(this.#frontHand(s), this.armed);
+    // The left arm points along the rope while it is out.
+    if (!i && this.rope > 0.01) v.lerp(from.addScaledVector(this.ropeAt, 0.56), this.rope);
     pole.set(p[ELBOW[i]], p[ELBOW[i] + 1], p[ELBOW[i] + 2]).applyQuaternion(chest).normalize();
     rig.reach('upperArm' + n, 'foreArm' + n, 'hand' + n, v, pole, ELBOW_BIND);
     rig.turn('hand' + n, euler(-0.15 - this.gripped * 0.9, 0, 0));
-    const curl = -side * lerp(lerp(p[h + 3], 0.35, this.gripped), 1, i ? this.rope : 0);
+    if (i) this.#placeGun(chest, tip, twist);
+    const curl = -side * lerp(lerp(p[h + 3], 0.35, this.gripped), 1, i ? 0 : this.rope);
     for (const f of ['index', 'fingers']) {
       rig.turn(f + '1' + n, euler(0, 0, curl * 1.25 * (f === 'index' ? 0.85 : 1)));
       rig.turn(f + '2' + n, euler(0, 0, curl * 1.35));
@@ -221,6 +237,40 @@ export class Animator {
     pole.set(side * 0.643, -0.766, 0);
     rig.turn('thumb1' + n, q.setFromAxisAngle(pole, fold * 0.9));
     rig.turn('thumb2' + n, q.setFromAxisAngle(pole, fold * 1.0));
+  }
+
+  /** Hold the gun level along the aim, or slung low across the body. */
+  #placeGun(chest, tip, twist) {
+    const { gun, rig } = this, k = smooth(this.aim);
+    const aimed = v.set(0, 0, 1).applyQuaternion(euler(tip / Math.max(this.aim, 0.05), twist / Math.max(this.aim, 0.05), 0)).clone();
+    const slung = v.set(0.62, 0.42, 0.66).normalize().applyQuaternion(chest).clone();
+    if (this.armed > 0.5) {
+      aimed.lerp(slung, 1 - k).normalize();
+      aimed.y += this.kick * 0.9 * k;
+      gun.at.copy(rig.joints.handR.at).addScaledVector(aimed, 0.05 - this.kick * 0.35);
+      gun.at.y += 0.02;
+      gun.turn.setFromRotationMatrix(turnTo.lookAt(aimed.normalize(), ORIGIN, UP));
+    } else {
+      // Slung across the back while both hands are busy.
+      gun.at.set(0.1, -0.12, -0.2).applyQuaternion(chest).add(rig.joints.upperChest.at);
+      slung.set(-0.55, 0.83, 0).applyQuaternion(chest);
+      gun.turn.setFromRotationMatrix(turnTo.lookAt(slung, ORIGIN, aimed.set(0, 0, -1).applyQuaternion(chest)));
+    }
+    gun.grip.set(0, 0.005, FOREGRIP).applyQuaternion(gun.turn).add(gun.at);
+  }
+
+  /** Left hand: on the front grip, or fetching a fresh drum during a reload. */
+  #frontHand(s) {
+    const { gun, rig } = this, hand = reachFor.copy(gun.grip), t = s.gun?.reload ?? 1;
+    if (t < 1) {
+      belt.set(0.02, 0.02, 0.14).add(rig.joints.hips.at);
+      drum.set(0.02, -0.04, 0.09).applyQuaternion(gun.turn).add(gun.at);
+      if (t < 0.2) hand.lerp(drum, smooth(t / 0.2));
+      else if (t < 0.45) hand.copy(drum).lerp(belt, smooth((t - 0.2) / 0.2));
+      else if (t < 0.75) hand.copy(belt).lerp(drum, smooth((t - 0.5) / 0.2));
+      else hand.copy(drum).lerp(gun.grip, smooth((t - 0.8) / 0.2));
+    }
+    return hand;
   }
 
   #leg(i) {

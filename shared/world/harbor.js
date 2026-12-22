@@ -1,6 +1,5 @@
 // The harbor beside the test room: a swing course over the water and a dive below it.
 import { createBuilder } from './builder.js';
-import { testRoom } from './testRoom.js';
 
 const { boxes, signs, box, ramp, sign } = createBuilder();
 export const SEA = -1, BED = -10;
@@ -43,20 +42,4 @@ sign('DIVE  C sinks, Space rises', 20, 2.7, 44.55, Math.PI);
 box([0.15, 2.9, 0.15], [17.4, 0, 44.7], { tone: 2 });
 box([0.15, 2.9, 0.15], [22.6, 0, 44.7], { tone: 2 });
 
-/** Test room and harbor as one place. */
-export const testGrounds = {
-  ...testRoom,
-  name: 'Test grounds',
-  boxes: [...testRoom.boxes, ...boxes],
-  signs: [...testRoom.signs, ...signs],
-  water: SEA,
-  starts: {
-    room: { name: 'Test room', position: testRoom.spawn.position, yaw: Math.PI },
-    harbor: { name: 'Harbor', position: [-12, 0, 40], yaw: 0 },
-  },
-  /** Lanterns to touch in order, against the clock. [x, y, z] */
-  courses: [
-    { id: 'swing', name: 'Swing course', points: [[-12, 1, 43.6], [-12, 2.6, 69], [-12, 4.1, 98], [-12, 4.1, 127], [-12, 5.1, 157]] },
-    { id: 'dive', name: 'Dive course', points: [[20, 1, 43.6], [20, -5.8, 54], [20, -5.8, 63], [20, 0.5, 72]] },
-  ],
-};
+export const harbor = { boxes, signs };
