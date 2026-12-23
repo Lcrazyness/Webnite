@@ -7,6 +7,7 @@ import { itemOf } from '../../shared/rules/profile.js';
 import { Weapon } from '../../shared/rules/weapon.js';
 import { angleTo } from '../../shared/sim/math.js';
 import { play } from '../core/audio.js';
+import { device } from '../core/device.js';
 import { keyName, keyOf, settings } from '../core/settings.js';
 import { store } from '../core/store.js';
 import { howText } from '../game/royaleFeedback.js';
@@ -51,16 +52,21 @@ export class RoyaleHud {
       (e.ammo = h('div.ammo', { hidden: true }, (e.mag = h('b')), (e.spare = h('span')), (e.gunName = h('small')))),
       (e.hands = h('div.hands', (e.building = h('div.building', e.kinds.map((k) => k.root))), h('div.mats', e.mats.map((m) => m.root), (e.matKey = h('kbd'))), h('div.slots', (e.heldName = h('b.heldname')), e.slots.map((s) => s.root)))),
       (e.watch = h('div.watch', { hidden: true }, h('small', 'Spectating'), (e.watchName = h('b')), h('span.row', h('button.btn', { onclick: () => mode.onAction('previous') }, 'Previous'), h('button.btn', { onclick: () => mode.onAction('next') }, 'Next'), h('button.btn.yellow', { onclick: () => mode.app.toLobby() }, 'Return to lobby')))),
-      (e.big = h('div.bigmap', { hidden: true }, h('div.sheet', h('header', h('h2', 'Island map'), h('span', 'Click to set a marker')), e.map))),
+      (e.big = h('div.bigmap', { hidden: true }, h('div.sheet', h('header', h('h2', 'Island map'), (e.mapHint = h('span', 'Click to set a marker')), h('button.btn', { onclick: () => mode.open(null) }, 'Close')), e.map))),
       (e.bag = h('div.bagsheet', { hidden: true })), (e.wheel = h('div.wheel', { hidden: true })),
       (e.over = h('div.over', { hidden: true })),
       (e.debug = h('pre.debug', { hidden: true })));
     document.body.append(this.root);
+    // Fingers: tap an item, a material, the minimap, or hold the card that says what you can do.
+    const tap = (el, action) => el.addEventListener('pointerdown', (ev) => { if (device.touch) { ev.preventDefault(); mode.onAction(action); } });
+    e.slots.forEach((s) => tap(s.root, `slot${s.i}`)); tap(e.mini, 'map'); e.mats.forEach((m) => tap(m.root, 'material'));
+    mode.app.touch.bind(e.prompt, () => this.promptAct);
     this.arrows = []; this.numbers = []; this.slow = 0; this.mapSlow = 0;
   }
 
   start() {
     const { e } = this, { profile } = store;
+    e.mapHint.textContent = device.touch ? 'Tap to set a marker' : 'Click to set a marker';
     this.root.hidden = false; this.time = 0; this.sayTime = this.newsTime = this.objectTime = 0; this.painNow = 0; this.panel(null); this.wheel(false);
     this.root.style.setProperty('--scale', settings.hudScale);
     e.feed.replaceChildren(); e.floats.replaceChildren(); e.arrows.replaceChildren(); e.pins.replaceChildren(); this.arrows = []; this.numbers = []; this.pinEls = [];
@@ -199,20 +205,21 @@ export class RoyaleHud {
     e.watch.hidden = !s.watching; if (s.watching) { set(e.watchName, s.watching.name); e.over.hidden = true; }
 
     drawMap(this.miniCtx, { w: 300, x: subject.position.x, z: subject.position.z, meters: player.aboard ? 420 : 170 }, { picture: this.mode.view.map, ...s, time: this.time });
-    if (!e.big.hidden && (this.mapSlow -= 0.07) <= 0) { this.mapSlow = 0.2; drawMap(this.mapCtx, { w: 900, x: 0, z: 0, meters: MAP }, { picture: this.mode.view.map, ...s, names: true, time: this.time }); }
+    if (!e.big.hidden && (this.mapSlow -= 0.07) <= 0) { this.mapSlow = 0.2; drawMap(this.mapCtx, { w: 900, x: 0, z: 0, meters: MAP }, { picture: this.mode.view.map, ...s, names: device.touch ? 37 : 48, time: this.time }); }
     if (!e.debug.hidden) e.debug.textContent = s.stats();
   }
 
   #prompt({ match, player, build, edit, watching }) {
     const { e } = this, sky = player.state === 'dive' || player.state === 'glide', key = (a) => keyName(keyOf(a));
-    let name = '', more = '', img = null, k = key('use'), fill = 0, color = '';
+    let name = '', more = '', img = null, k = key('use'), fill = 0, color = '', act = ['use', true];
     if (watching || player.out) { e.prompt.hidden = true; return; }
-    if (player.vehicle) { name = `Leave the ${player.vehicle.rules.name}`; more = `${Math.round(Math.abs(player.vehicle.speed) * 3.6)} km/h, ${Math.ceil(player.vehicle.hp)} health. ${key('jump')} brakes`; } else if (player.aboard) { k = key('jump'); name = 'Jump'; more = match.ship.time < 2 ? 'Doors are opening' : 'Leave the airship'; } else if (player.state === 'dive') { k = key('jump'); name = 'Open glider'; more = 'Look down and hold forward to fall faster'; } else if (edit) { k = key('edit'); name = 'Confirm edit'; more = 'Click tiles to cut or restore them'; } else if (build) { k = key('turn'); name = 'Turn piece'; more = `${key('material')} changes material. Pick a slot to stop building`; } else if (!sky) {
+    if (player.vehicle) { name = `Leave the ${player.vehicle.rules.name}`; more = `${Math.round(Math.abs(player.vehicle.speed) * 3.6)} km/h, ${Math.ceil(player.vehicle.hp)} health. ${device.touch ? 'Jump' : key('jump')} brakes`; } else if (player.aboard) { k = key('jump'); act = ['jump', true]; name = 'Jump'; more = match.ship.time < 2 ? 'Doors are opening' : 'Leave the airship'; } else if (player.state === 'dive') { k = key('jump'); act = ['jump', true]; name = 'Open glider'; more = device.touch ? 'Look down and push forward to fall faster' : 'Look down and hold forward to fall faster'; } else if (edit) { k = key('edit'); act = ['edit', false]; name = 'Confirm edit'; more = device.touch ? 'Aim at tiles and shoot to cut or restore them' : 'Click tiles to cut or restore them'; } else if (build && device.touch) name = ''; else if (build) { k = key('turn'); name = 'Turn piece'; more = `${key('material')} changes material. Pick a slot to stop building`; } else if (!sky) {
       const found = match.reachFor(player);
       if (found?.kind === 'item') { const { item } = found.target, d = describe(item); name = d.name; img = pictureOf(item); color = rarity(item).color; more = item.kind === 'gun' ? `${rarity(item).name} ${player.inventory.slots.includes(null) ? '' : '· swaps with what you hold'}` : `${item.count}`; if (!player.inventory.fits(item) && item.kind !== 'gun' && item.kind !== 'heal') name = ''; } else if (found?.kind === 'chest') { name = { chest: 'Open chest', ammo: 'Open ammo box', supply: 'Open supply drop' }[found.target.kind]; more = 'Hold'; } else if (found?.kind === 'vehicle') { name = `Drive the ${found.target.rules.name}`; more = `${Math.ceil(found.target.hp)} of ${found.target.most} health`; } else if (found?.kind === 'card') { name = `Take ${found.target.player.name}'s reboot card`; more = 'Bring it to a reboot tower'; } else if (found?.kind === 'tower') { name = `Reboot ${player.cards.map((o) => o.name).join(', ')}`; more = 'Hold'; } else if (found?.kind === 'revive') { name = `Lift up ${found.target.player.name}`; more = 'Hold'; }
       if (player.holdE) fill = player.holdE.time / Math.max(0.01, player.holdE.seconds);
     }
-    e.prompt.hidden = !name;
+    e.prompt.hidden = !name; this.promptAct = name ? act : null;
+    if (device.touch) { const holds = act[0] === 'use' && player.holdE?.seconds > 0.6 || more === 'Hold'; k = holds ? 'Hold' : 'Tap'; if (more === 'Hold') more = ''; }
     if (!name) return;
     e.prompt.classList.toggle('low', !!(build || edit || player.vehicle)); e.prompt.classList.toggle('ride', !!player.vehicle);
     set(e.promptKey, k); set(e.promptName, name); set(e.promptMore, more); e.promptImg.hidden = !img; if (img && e.promptImg.src !== img) e.promptImg.src = img; e.prompt.style.setProperty('--r', color || '#FFFFFF'); e.promptBar.style.transform = `scaleX(${fill})`;

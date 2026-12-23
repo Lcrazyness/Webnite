@@ -1,5 +1,6 @@
 // Player settings and the one save file, kept in the browser when storage is allowed.
 import { cleanProfile } from '../../shared/rules/profile.js';
+import { handheld } from './device.js';
 
 const KEY = 'webnite.settings', PROFILE = 'webnite.profile', OLD = 'webnite.progress';
 
@@ -15,7 +16,9 @@ export const ACTIONS = Object.assign({}, ...Object.values(KEYS));
 
 const DEFAULTS = {
   start: 'harbor', mode: 'solo', noBuild: false, foe: 'any', bestSwing: 0, bestDive: 0, fieldOfView: 80, sensitivity: 1, aimSensitivity: 0.7, scopeSensitivity: 0.45, invertLook: false,
-  toggleCrouch: false, toggleAim: false, toggleSprint: false, cameraShake: 1, resolution: 1, shadows: 2, showFps: false, hudScale: 1, damageNumbers: true, autoPickup: false,
+  toggleCrouch: false, toggleAim: false, toggleSprint: false, cameraShake: 1, resolution: 1, shadows: handheld ? 1 : 2, showFps: false, hudScale: 1, damageNumbers: true, autoPickup: handheld,
+  // Phones start light and may lower their own resolution. Everything can be changed.
+  detail: handheld ? 1 : 2, autoResolution: handheld, touchLook: 1, touchSize: 1, aimHelp: true, autoFire: false,
   master: 0.8, effects: 0.9, music: 0.45, interface: 0.7, keys: {},
 };
 

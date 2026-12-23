@@ -107,6 +107,8 @@ export class HarborMode {
     this.#face(yaw);
   }
 
+  get touchState() { return { on: true, kind: 'harbor', gun: true }; }
+
   onAction(action) {
     if (action === 'debug') this.hud.toggleDebug();
     if (action === 'shoulder') this.follow.swapShoulder();

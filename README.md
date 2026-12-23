@@ -17,6 +17,10 @@ npm run dev
 
 Open the address it prints. `npm run build` writes static files to `dist/`. `npm run build:single` writes `playable/WEBNITE.html`, one file that runs when you double-click it.
 
+## On a phone or tablet
+
+Open the page and hold the device sideways. The left thumb moves (push far to sprint), the right thumb looks around, and tapping a prompt or an item slot uses it. Settings has a Touch tab for look speed, button size, aim help and automatic fire.
+
 ## Test it
 
 ```

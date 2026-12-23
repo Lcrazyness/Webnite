@@ -347,7 +347,7 @@ export class Match {
   jump(p) {
     if (!p.aboard || this.ship.time < 2) return false;
     const s = this.shipAt(this.ship.time);
-    p.aboard = false;
+    p.aboard = false; p.jumpHeld = true; // The press that leaves the ship must not open the glider as well.
     p.body.collider.setEnabled(true);
     p.skydive([s.x + (this.random() - 0.5) * 8, s.y - 9, s.z + (this.random() - 0.5) * 8], s.yaw, this.ship.dx * 14, this.ship.dz * 14);
     this.events.emit('jumped', { player: p });

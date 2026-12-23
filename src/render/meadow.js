@@ -36,7 +36,7 @@ export class Meadow {
     this.group = new THREE.Group();
     [this.grass, this.flowers, this.stems] = [[tuft(), MOST], [flower(false), 500], [flower(true), 500]].map(([g, n]) => { const mesh = new THREE.InstancedMesh(g, material, n); mesh.frustumCulled = false; mesh.receiveShadow = true; mesh.count = 0; mesh.setColorAt(0, PETALS[0]); this.group.add(mesh); return mesh; });
     this.stems.instanceMatrix = this.flowers.instanceMatrix; this.stems.instanceColor = null;
-    this.last = null; this.on = true;
+    this.last = null; this.on = true; this.thick = 1;
   }
 
   update(dt, eye) {
@@ -50,7 +50,7 @@ export class Meadow {
       const x = (i + hash(i, j, 1)) * CELL, z = (j + hash(i, j, 2)) * CELL;
       if ((x - eye.x) ** 2 + (z - eye.z) ** 2 > (REACH + 3) ** 2) continue;
       const much = this.ground(x, z, c), dice = hash(i, j, 3);
-      if (much < 0.55 || dice > much) continue;
+      if (much < 0.55 || dice > much * this.thick) continue;
       const y = terrain.at(x, z);
       if (nav.height(x, z) > y + 0.04) continue; // A floor or a path of planks covers it.
       m.compose(at.set(x, y - 0.03, z), q.setFromAxisAngle(up, dice * 40), s.setScalar(0.75 + hash(i, j, 4) * 0.7));

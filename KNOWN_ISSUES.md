@@ -5,6 +5,7 @@
 - **Difficulty against people.** Bot aim was measured against a simulated target, not a person.
 - **Feel.** Speeds, heights and timings match the plan in tests. Whether they feel right needs a person playing.
 - **Controllers.** The code is written, but no controller was available.
+- **Real phones and tablets.** Touch play was tested in Chromium imitating a phone, not on a device. Speed, heat and Safari on iPhone are unknown. iPhones may not allow full screen; adding the page to the home screen avoids the browser bars.
 - **Firefox, Edge and Safari.** Only Chromium was tested.
 
 ## Short of the plan
