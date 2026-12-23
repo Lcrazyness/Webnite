@@ -4,7 +4,7 @@ import { Match } from '../shared/royale/match.js';
 import { fillWithBots } from '../shared/royale/fill.js';
 import { STEP } from '../shared/sim/simulation.js';
 
-export async function playMatch({ seed = 1, mode = 'solo', skill = 0.35, most = 900, watch = null, players } = {}) {
+export async function playMatch({ seed = 1, mode = 'solo', skill = 0.35, most = 1200, watch = null, players } = {}) {
   await initPhysics();
   const match = new Match({ seed, mode, players }), log = { how: {}, alive: [], steps: [], worst: 0, built: 0, healed: 0, opened: 0, revived: 0, knocked: 0, rebooted: 0 };
   fillWithBots(match, skill);

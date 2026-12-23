@@ -59,6 +59,9 @@ export function hearMatch(mode) {
     hud.feed({ by: who, player: p, how: '', word: 'knocked', mine: who === player || team(p) });
     if (p === player) { hud.announce('Knocked down', 'Crawl to a teammate. They can lift you back up', 'bad'); play('down'); } else if (team(p)) hud.announce(`${p.name} is down`, 'Hold E beside them to lift them up', 'bad'); else if (who === player) { hud.announce('', `Knocked ${p.name}`, 'elim'); play('elim'); }
   });
+  // Teammates talk: where they see someone, and when they leave you something.
+  events.on('spotted', ({ player: p, at }) => { if (!team(p) || player.out) return; play('ping', { bus: 'interface', volume: 0.7 }); mode.pings = mode.pings.slice(-2); mode.pings.push({ x: at.x, y: at.y + 1, z: at.z, life: 5, enemy: true }); hud.say(`${p.name}: Enemy spotted, ${Math.round(Math.hypot(at.x - player.position.x, at.z - player.position.z))} m`); });
+  events.on('shared', ({ player: p, to, item }) => { if (to === player) { play('pickup'); hud.say(`${p.name} dropped you ${describe(item).name}`); } });
   events.on('playerRevived', ({ player: p }) => { if (team(p)) { play('healed'); hud.say(p === player ? 'You are back up' : `${p.name} is back up`); } });
   events.on('eliminated', ({ player: p, by, how, distance, left }) => {
     hud.feed({ by, player: p, how, word: 'eliminated', mine: by === player || team(p) });

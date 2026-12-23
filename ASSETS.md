@@ -8,7 +8,7 @@
 | Rivet gun, tracers and sparks | Written in code in `src/render/` |
 | Test room, harbor, duel yard, water, grapple, signs, sky and page icon | Written in code |
 
-No outside models, textures, sounds, music or fonts are used. Text uses fonts already on the player's device.
+No outside models, textures, sounds or music are used. The font is Archivo (SIL Open Font License), from `@fontsource-variable/archivo`.
 
 ## Libraries shipped with the game
 | Library | Version | License |

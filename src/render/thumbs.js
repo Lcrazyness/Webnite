@@ -38,7 +38,7 @@ function photograph(object, view) {
   return canvas.toDataURL();
 }
 
-const VIEWS = { gun: { from: [-1, 0.16, 0.12], fit: 2.15 }, pick: { from: [-1, 0.2, 0.3], fit: 2.3 }, heal: { from: [0.35, 0.35, 1], fit: 2.7 }, back: { from: [0.5, 0.25, -1], fit: 2.6 }, glider: { from: [0.5, -0.12, 1], fit: 2.4 }, prop: { from: [0.6, 0.45, 1], fit: 2.5 } };
+const VIEWS = { gun: { from: [-1, 0.16, 0.12], fit: 2.55 }, pick: { from: [-1, 0.2, 0.3], fit: 2.7 }, heal: { from: [0.35, 0.35, 1], fit: 2.7 }, back: { from: [0.5, 0.25, -1], fit: 2.9 }, glider: { from: [0.5, -0.12, 1], fit: 2.4 }, prop: { from: [0.6, 0.45, 1], fit: 2.9 } };
 
 /** @returns {string} a picture with a clear background */
 export function thumb(set, name, wrap = null) {
@@ -56,7 +56,7 @@ export function thumb(set, name, wrap = null) {
 export function thumbsFor(guns, heals, wrap) {
   for (const g of guns) { thumb('gun', g); if (wrap) thumb('gun', g, wrap); }
   for (const x of heals) thumb('heal', x);
-  for (const x of ['ammo', 'wood', 'stone', 'metal']) thumb('prop', x);
+  for (const x of ['ammo_light', 'ammo_medium', 'ammo_heavy', 'ammo_shells', 'ammo_rockets', 'wood', 'stone', 'metal']) thumb('prop', x);
 }
 
 const still = { state: 'ground', yaw: 0, lookYaw: 0, pitch: 0, velocity: { x: 0, y: 0, z: 0 }, crouched: false, aiming: false, gun: null, climb: null, diving: false, rope: null, position: new THREE.Vector3(), floorAt: () => null };

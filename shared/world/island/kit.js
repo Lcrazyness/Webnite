@@ -71,6 +71,9 @@ export class Kit {
       for (let n = Math.ceil((w * d * loot) / 3); n > 0 && free.length; n--) { const [x, z] = take(); this.spot('floor', x + random() - 0.5, base, z + random() - 0.5); }
     }
     const y = floors * STORY;
+    for (const a of [-1, 1]) for (const b of [-1, 1]) this.begin(mat, hp).part('box', [0.42, y + 0.06, 0.42], (a * W) / 2, 0, (b * D) / 2, trim, { solid: false });
+    if (flat) this.begin('metal', 160, 'vent').part('box', [1.5, 0.9, 1.2], W / 2 - 1.7, y + 0.15, -D / 2 + 1.7, '#A3B1BE').part('box', [1.6, 0.14, 1.3], W / 2 - 1.7, y + 1.05, -D / 2 + 1.7, '#59636E', { solid: false });
+    else this.begin('stone', 260, 'chimney').part('box', [1, Math.min(W, D) * 0.42 + 0.7, 1], W * 0.24, y, D * 0.18, '#B5715A').part('box', [1.24, 0.24, 1.24], W * 0.24, y + Math.min(W, D) * 0.42 + 0.6, D * 0.18, '#59636E', { solid: false });
     if (flat) {
       for (let i = 0; i < w; i++) for (let j = 0; j < d; j++) this.begin(mat, hp, 'floor').part('box', [4, 0.2, 4], -W / 2 + 2 + i * 4, y - 0.05, -D / 2 + 2 + j * 4, roof);
       this.begin(mat, hp);
@@ -89,7 +92,7 @@ export class Kit {
     }
   }
 
-  rock(x, y, z, k, yaw) { this.at(x, y, z).begin('stone', 260 * k, 'rock').part('rock', [2.6 * k, 2 * k, 2.2 * k], 0, -0.5 * k, 0, '#98A0A6', { yaw }).part('rock', [1.5 * k, 1.2 * k, 1.5 * k], 1.3 * k, -0.3 * k, 0.6 * k, '#858D94', { yaw: yaw + 1 }); }
+  rock(x, y, z, k, yaw, a = '#98A0A6', b = '#858D94') { this.at(x, y, z).begin('stone', 260 * k, 'rock').part('rock', [2.6 * k, 2 * k, 2.2 * k], 0, -0.5 * k, 0, a, { yaw }).part('rock', [1.5 * k, 1.2 * k, 1.5 * k], 1.3 * k, -0.3 * k, 0.6 * k, b, { yaw: yaw + 1 }); }
 
   crate(x, z, s = 1.3, y = 0, color = '#C4924F') { this.begin('wood', 90, 'crate').part('box', [s, s, s], x, y, z, color).part('box', [s + 0.06, 0.14, s + 0.06], x, y + s - 0.14, z, '#8A5F30', { solid: false }).part('box', [s + 0.06, 0.14, s + 0.06], x, y, z, '#8A5F30', { solid: false }); }
 
