@@ -21,6 +21,10 @@ Open the address it prints. `npm run build` writes static files to `dist/`. `npm
 
 Open the page and hold the device sideways. The left thumb moves (push far to sprint), the right thumb looks around, and tapping a prompt or an item slot uses it. Settings has a Touch tab for look speed, button size, aim help and automatic fire.
 
+## If it lags
+
+Turn on Low detail mode in Settings, under Video.
+
 ## Test it
 
 ```

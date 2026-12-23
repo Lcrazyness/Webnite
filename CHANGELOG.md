@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.8.0 (2026-12-23): Low detail mode
+
+### Added
+- Low detail mode in Settings, under Video. It removes grass, flowers, clouds, painted textures, shadows, ink outlines and wall trim, simplifies trees, rocks, water and the storm wall, shortens the view distance and caps the resolution. It can be switched during a match.
+
 ## 0.7.0 (2026-12-23): Phones and tablets
 
 ### Added

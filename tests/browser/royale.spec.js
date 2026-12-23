@@ -33,13 +33,14 @@ test('a solo match from the Play button to the results and back', async ({ page 
   await expect.poll(() => me(page, 'p.inventory.slots[0].ammo')).toBeLessThan(30);
   await page.mouse.up();
 
-  // Building costs wood.
+  // Building places a piece.
   await page.evaluate(() => { const { match, player, mode } = window.webnite, v = match.vehicles.all.find((o) => o.kind === 'car'); player.teleport([v.x + Math.sin(v.yaw) * 6, v.y + 0.5, v.z + Math.cos(v.yaw) * 6], v.yaw); mode.follow.yaw = v.yaw; });
   await page.waitForTimeout(1500);
   await page.keyboard.press('KeyQ', { delay: 200 });
   await page.waitForTimeout(500);
   await page.mouse.down();
-  await expect.poll(() => me(page, 'p.inventory.mats.wood')).toBeLessThan(100);
+  // Counted in pieces: wood from the chest can be picked up in between.
+  await expect.poll(() => page.evaluate(() => window.webnite.mode.tally.built)).toBeGreaterThan(0);
   await page.mouse.up();
   await page.keyboard.press('Digit1', { delay: 200 });
 

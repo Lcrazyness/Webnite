@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { Animator } from './animator.js';
 import { gearMaterial, inkMaterial, shapeOf } from './gear.js';
+import { setInk } from './lite.js';
 import { createSalvager } from './salvager.js';
 
 const SIZE = 192, FINE = 384, cache = new Map();
@@ -17,6 +18,7 @@ export function setupThumbs(from) {
 }
 
 function photograph(object, view) {
+  const inked = setInk(true);
   scene.add(object);
   object.updateMatrixWorld(true);
   const box = new THREE.Box3().setFromObject(object, true), size = box.getSize(new THREE.Vector3()), at = box.getCenter(new THREE.Vector3());
@@ -28,7 +30,7 @@ function photograph(object, view) {
   const px = new Uint8Array(FINE * FINE * 4);
   renderer.readRenderTargetPixels(target, 0, 0, FINE, FINE, px);
   renderer.setRenderTarget(was); renderer.setClearColor(color, alpha); renderer.shadowMap.autoUpdate = true; renderer.shadowMap.enabled = shadow;
-  scene.remove(object);
+  scene.remove(object); setInk(inked);
   // Taken at twice the size and shrunk, which smooths the edges without multisampling.
   const big = document.createElement('canvas'), canvas = document.createElement('canvas'); big.width = big.height = FINE; canvas.width = canvas.height = SIZE;
   const g = big.getContext('2d'), image = g.createImageData(FINE, FINE), row = FINE * 4;

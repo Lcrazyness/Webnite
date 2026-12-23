@@ -1,5 +1,6 @@
 // The print look: three light bands, faint paper grain and ink outlines.
 import * as THREE from 'three';
+import { lite, onInk, onLite } from './lite.js';
 import { GROUND, PARTS, surfaces, WORLD } from './surfaces.js';
 
 // Sampled from facing away (left) to facing the light (right). Faces turned away get no
@@ -34,13 +35,15 @@ float ditherAt(vec2 p) {
 export function toonMaterial({ color = '#ffffff', character = false, style = null, leaves = false, surface = null, kinds = null, blades = null } = {}) {
   const material = new THREE.MeshToonMaterial({ color, gradientMap: bands, vertexColors: true });
   material.userData.fade = { value: 1 };
+  onLite(material);
   material.onBeforeCompile = (shader) => {
+    const low = lite.on;
     shader.uniforms.uFade = material.userData.fade;
     if (style) Object.assign(shader.uniforms, { uStyle: { value: new THREE.Vector4(style.hue ?? 0, style.sat ?? 1, style.light ?? 1, style.glow ?? 0) }, uTint: { value: new THREE.Color(style.tint ?? '#ffffff') }, uSkinA: { value: new THREE.Color(style.skins[0]) }, uSkinB: { value: new THREE.Color(style.skins[1]) } });
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nvarying float vGlow;')
       .replace('#include <begin_vertex>', `#include <begin_vertex>\nvGlow = ${character ? '1.0 - uv.y' : '0.0'};`);
-    if (surface) {
+    if (surface && !low) {
       shader.uniforms.uSurfaces = { value: surfaces() }; if (kinds) shader.uniforms.uKinds = { value: kinds };
       const parts = surface === 'parts', pass = `varying vec3 vWorld, vFace;${parts ? ' varying float vKind;' : ''}\n`;
       shader.vertexShader = shader.vertexShader.replace('#include <common>', `#include <common>\n${pass}${parts ? 'attribute float aKind;' : ''}`).replace('#include <begin_vertex>', `#include <begin_vertex>\n${WORLD}${parts ? '\nvKind = aKind;' : ''}`);
@@ -74,17 +77,17 @@ export function toonMaterial({ color = '#ffffff', character = false, style = nul
         float rim = 1.0 - max(dot(normalize(vViewPosition), normal), 0.0);
         outgoingLight += diffuseColor.rgb * vec3(0.55, 0.75, 0.80) * step(0.66, rim) * max(normal.y * 0.6 + 0.4, 0.0) * 0.55;
         outgoingLight = mix(outgoingLight, diffuseColor.rgb * 1.7, step(0.5, vGlow));` : ''}
-        float grain = printNoise(gl_FragCoord.xy * 0.55) * 0.6 + printNoise(gl_FragCoord.xy * vec2(0.05, 0.31)) * 0.4;
-        outgoingLight *= 0.955 + 0.09 * grain;
+        ${low ? '' : `float grain = printNoise(gl_FragCoord.xy * 0.55) * 0.6 + printNoise(gl_FragCoord.xy * vec2(0.05, 0.31)) * 0.4;
+        outgoingLight *= 0.955 + 0.09 * grain;`}
         #include <opaque_fragment>`);
   };
-  material.customProgramCacheKey = () => (surface ? `toon-${surface}${leaves ? '-leaves' : ''}` : blades ? 'toon-blades' : character ? (style ? 'toon-styled' : 'toon-character') : leaves ? 'toon-leaves' : 'toon-scenery');
+  material.customProgramCacheKey = () => (lite.on ? 'low-' : '') + (surface ? `toon-${surface}${leaves ? '-leaves' : ''}` : blades ? 'toon-blades' : character ? (style ? 'toon-styled' : 'toon-character') : leaves ? 'toon-leaves' : 'toon-scenery');
   return material;
 }
 
 /** Ink hull drawn behind a character. Width stays near-constant on screen, within limits. */
 export function outlineMaterial({ width = 0.0052, fade = { value: 1 } } = {}) {
-  return new THREE.ShaderMaterial({
+  const ink = new THREE.ShaderMaterial({
     side: THREE.BackSide,
     fog: true,
     uniforms: { ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), uWidth: { value: width }, uInk: { value: new THREE.Color('#14181C') }, uFade: fade },
@@ -119,4 +122,6 @@ export function outlineMaterial({ width = 0.0052, fade = { value: 1 } } = {}) {
         #include <fog_fragment>
       }`,
   });
+  onInk(ink);
+  return ink;
 }

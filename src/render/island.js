@@ -95,15 +95,15 @@ function terrainMesh(terrain, texture, kinds) {
 }
 
 /** Unit shapes, a little darker at the foot so things sit on the ground. */
-function unit(shape) {
+function unit(shape, rough = false) {
   if (shape.startsWith('sedan')) return shapeOf('vehicle', 'sedan', shape.slice(5)).clone().translate(0, -0.81, 0).scale(1 / 1.9, 1 / 1.62, 1 / 4.2);
   let g;
   if (shape === 'box') g = new THREE.BoxGeometry(1, 1, 1);
-  else if (shape === 'cylinder') g = new THREE.CylinderGeometry(0.5, 0.5, 1, 14);
-  else if (shape === 'trunk') g = new THREE.CylinderGeometry(0.36, 0.5, 1, 7, 1, true);
-  else if (shape === 'cone') g = new THREE.ConeGeometry(0.5, 1, 9);
+  else if (shape === 'cylinder') g = new THREE.CylinderGeometry(0.5, 0.5, 1, rough ? 8 : 14);
+  else if (shape === 'trunk') g = new THREE.CylinderGeometry(0.36, 0.5, 1, rough ? 4 : 7, 1, true);
+  else if (shape === 'cone') g = new THREE.ConeGeometry(0.5, 1, rough ? 5 : 9);
   else if (shape === 'spire') g = new THREE.ConeGeometry(0.5, 1, 12);
-  else if (shape === 'blob') { g = mergeVertices(new THREE.IcosahedronGeometry(0.5, 1).deleteAttribute('uv').deleteAttribute('normal')); g.computeVertexNormals(); } else if (shape === 'rock') { g = new THREE.IcosahedronGeometry(0.5, 1); const p = g.attributes.position; for (let i = 0; i < p.count; i++) { const k = 0.82 + 0.3 * Math.abs(Math.sin(p.getX(i) * 9 + p.getY(i) * 13 + p.getZ(i) * 7)); p.setXYZ(i, p.getX(i) * k, p.getY(i) * k, p.getZ(i) * k); } g.computeVertexNormals(); } else if (shape === 'wedge') {
+  else if (shape === 'blob') { g = mergeVertices(new THREE.IcosahedronGeometry(rough ? 0.54 : 0.5, rough ? 0 : 1).deleteAttribute('uv').deleteAttribute('normal')); g.computeVertexNormals(); } else if (shape === 'rock') { g = new THREE.IcosahedronGeometry(0.5, rough ? 0 : 1); const p = g.attributes.position; for (let i = 0; i < p.count; i++) { const k = 0.82 + 0.3 * Math.abs(Math.sin(p.getX(i) * 9 + p.getY(i) * 13 + p.getZ(i) * 7)); p.setXYZ(i, p.getX(i) * k, p.getY(i) * k, p.getZ(i) * k); } g.computeVertexNormals(); } else if (shape === 'wedge') {
     const v = [[-0.5, -0.5, -0.5], [0.5, -0.5, -0.5], [-0.5, -0.5, 0.5], [0.5, -0.5, 0.5], [0, 0.5, -0.5], [0, 0.5, 0.5]], f = [[0, 2, 5], [0, 5, 4], [1, 4, 5], [1, 5, 3], [0, 4, 1], [2, 3, 5], [0, 1, 3], [0, 3, 2]];
     g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(f.flat().flatMap((i) => v[i]), 3)); g.computeVertexNormals();
   }
@@ -162,11 +162,14 @@ export class IslandView {
     this.slots = [];
     // Split by shape and by region, so whatever is behind you or lost in the haze costs nothing.
     const by = groupBy(island.parts.map((p, i) => [p, i]), ([p]) => `${p.shape}${p.shape === 'sedan' ? p.color : ''} ${Math.floor((p.at[0] + HALF) / REGION)} ${Math.floor((p.at[2] + HALF) / REGION)}`), units = new Map();
-    this.meshes = [...by].map(([key, list]) => {
-      const [shape] = key.split(' '), painted = shape.startsWith('sedan'); if (!units.has(shape)) units.set(shape, unit(shape));
-      const soft = shape === 'blob' || shape === 'cone', g = new THREE.BufferGeometry(), what = new Float32Array(list.length), base = units.get(shape);
+    // Trim along the walls goes last in each list, so low detail can leave it out by drawing fewer.
+    const trim = (p) => { const t = island.things[p.thing]; return t.kind === 'wall' && t.parts.length > 1 && p.size[1] < 0.23 && Math.min(p.size[0], p.size[2]) < 0.45; };
+    this.meshes = [...by].map(([key, all]) => {
+      const list = [...all.filter(([p]) => !trim(p)), ...all.filter(([p]) => trim(p))];
+      const [shape] = key.split(' '), painted = shape.startsWith('sedan'); if (!units.has(shape)) units.set(shape, [unit(shape), unit(shape, true)]);
+      const soft = shape === 'blob' || shape === 'cone', g = new THREE.BufferGeometry(), what = new Float32Array(list.length), [base, rough] = units.get(shape), g2 = new THREE.BufferGeometry();
       // The same shape, with a list of what each copy is made of.
-      g.index = base.index; Object.assign(g.attributes, base.attributes); list.forEach(([p], n) => { what[n] = kindOf(p, island.things[p.thing]); }); g.setAttribute('aKind', new THREE.InstancedBufferAttribute(what, 1));
+      g.index = base.index; Object.assign(g.attributes, base.attributes); list.forEach(([p], n) => { what[n] = kindOf(p, island.things[p.thing]); }); g2.index = rough.index; Object.assign(g2.attributes, rough.attributes); for (const x of [g, g2]) x.setAttribute('aKind', new THREE.InstancedBufferAttribute(what, 1));
       const mesh = new THREE.InstancedMesh(g, soft ? leaves : material, list.length);
       list.forEach(([p, i], n) => {
         const lift = p.shape === 'box' ? 1.0004 + (i % 7) * 0.0006 : 1; // A hair of difference stops coplanar faces from flickering.
@@ -176,12 +179,16 @@ export class IslandView {
       });
       mesh.castShadow = mesh.receiveShadow = true;
       mesh.computeBoundingSphere(); mesh.boundingSphere.radius += 1;
+      mesh.userData = { shapes: [g, g2], counts: [list.length, all.filter(([p]) => !trim(p)).length] };
       this.group.add(mesh);
       return mesh;
     });
     this.shaking = [];
     this.group.add(this.clouds = clouds());
   }
+
+  /** Simpler trees and rocks, no wall trim, no clouds. */
+  simplify(low) { for (const mesh of this.meshes) { mesh.geometry = mesh.userData.shapes[+low]; mesh.count = mesh.userData.counts[+low]; } this.clouds.visible = !low; }
 
   /** 0 low, 1 medium, 2 high: how much grass there is, and how far away things are still drawn. */
   detail(level, near) { this.near = near; this.meadow.on = level > 0; this.meadow.thick = level === 1 ? 0.5 : 1; this.meadow.last = null; }
@@ -202,7 +209,7 @@ export class IslandView {
   update(dt, eye) {
     if (eye) for (const mesh of this.meshes) { const s = mesh.boundingSphere; mesh.visible = Math.hypot(s.center.x - eye.x, s.center.z - eye.z) - s.radius < 540 * this.near; }
     if (eye) this.meadow.update(dt, eye);
-    this.clouds.visible = true; this.clouds.rotation.y += dt * 0.0025;
+    this.clouds.rotation.y += dt * 0.0025;
     const m = new THREE.Matrix4(), t = new THREE.Matrix4();
     this.shaking = this.shaking.filter((s) => {
       s.life -= dt;
