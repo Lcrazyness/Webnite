@@ -68,3 +68,24 @@ test('render distance limits visuals without pausing player simulation', async (
   expect(after.bots).toBe(before.bots);
   expect(problems).toEqual([]);
 });
+
+
+test('P toggles first-person view without interrupting the match', async ({ page }) => {
+  const problems = watch(page);
+  await lobby(page);
+  await playMode(page, 'solo');
+  expect(await page.evaluate(() => window.webnite.mode.follow.firstPerson)).toBe(false);
+  const before = await page.evaluate(() => window.webnite.match.sim.ticks);
+  await page.keyboard.press('KeyP');
+  await expect.poll(() => page.evaluate(() => window.webnite.mode.follow.firstPerson)).toBe(true);
+  expect(await page.evaluate(() => {
+    const { mode } = window.webnite;
+    return mode.you.firstPersonCamera === mode.follow.camera && mode.you.gun.parent === mode.follow.camera;
+  })).toBe(true);
+  await page.waitForTimeout(700);
+  expect(await page.evaluate(() => window.webnite.match.sim.ticks)).toBeGreaterThan(before);
+  await page.keyboard.press('KeyP');
+  await expect.poll(() => page.evaluate(() => window.webnite.mode.follow.firstPerson)).toBe(false);
+  expect(await page.evaluate(() => window.webnite.mode.you.firstPersonCamera)).toBe(null);
+  expect(problems).toEqual([]);
+});

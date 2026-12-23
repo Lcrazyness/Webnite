@@ -26,6 +26,7 @@ export class FollowCamera {
     this.nudge = new THREE.Vector3();
     this.tried = new THREE.Vector3();
     this.under = false;
+    this.firstPerson = false;
   }
 
   turn(dx, dy) {
@@ -92,18 +93,24 @@ export class FollowCamera {
     forward.set(Math.sin(this.yaw) * cp, Math.sin(this.pitch), Math.cos(this.yaw) * cp);
     right.set(-Math.cos(this.yaw), 0, Math.sin(this.yaw));
 
-    // Out to the shoulder first, then back; both legs stop at walls.
-    const from = { x: this.pivot.x, y: this.pivot.y + this.height + this.dip, z: this.pivot.z };
-    const out = config.shoulder * this.sideNow, sign = Math.sign(out) || 1;
-    const reach = this.#clear(from, { x: right.x * sign, y: 0, z: right.z * sign }, Math.abs(out)) * sign;
-    const base = { x: from.x + right.x * reach, y: from.y, z: from.z + right.z * reach };
-    const sky = player.state === 'dive' || player.state === 'glide', ride = player.state === 'ride', want = ride ? 7.5 : sky ? 6.5 : lerp(config.distance, config.aimDistance, this.aim);
-    const open = this.#clear(base, { x: -forward.x, y: -forward.y, z: -forward.z }, want);
-    if (open < this.distance) this.distance = Math.max(open, lerp(this.distance, open, damp(config.pullInRate, dt)));
-    else this.distance += (open - this.distance) * damp(config.pushOutRate, dt);
-    this.distance = Math.min(this.distance, open + 0.12); // Eased, but never past the wall.
-
-    camera.position.set(base.x - forward.x * this.distance, base.y - forward.y * this.distance, base.z - forward.z * this.distance);
+    if (this.firstPerson) {
+      // The character is hidden in first-person, so place the eye just ahead of the head.
+      const eye = { x: this.pivot.x, y: this.pivot.y + this.height + this.dip + 0.2, z: this.pivot.z };
+      const clear = this.#clear(eye, forward, 0.22);
+      camera.position.set(eye.x + forward.x * clear, eye.y + forward.y * clear, eye.z + forward.z * clear);
+    } else {
+      // Out to the shoulder first, then back; both legs stop at walls.
+      const from = { x: this.pivot.x, y: this.pivot.y + this.height + this.dip, z: this.pivot.z };
+      const out = config.shoulder * this.sideNow, sign = Math.sign(out) || 1;
+      const reach = this.#clear(from, { x: right.x * sign, y: 0, z: right.z * sign }, Math.abs(out)) * sign;
+      const base = { x: from.x + right.x * reach, y: from.y, z: from.z + right.z * reach };
+      const sky = player.state === 'dive' || player.state === 'glide', ride = player.state === 'ride', want = ride ? 7.5 : sky ? 6.5 : lerp(config.distance, config.aimDistance, this.aim);
+      const open = this.#clear(base, { x: -forward.x, y: -forward.y, z: -forward.z }, want);
+      if (open < this.distance) this.distance = Math.max(open, lerp(this.distance, open, damp(config.pullInRate, dt)));
+      else this.distance += (open - this.distance) * damp(config.pushOutRate, dt);
+      this.distance = Math.min(this.distance, open + 0.12); // Eased, but never past the wall.
+      camera.position.set(base.x - forward.x * this.distance, base.y - forward.y * this.distance, base.z - forward.z * this.distance);
+    }
     // Stay clearly above or below the surface, never sliced by it.
     const above = camera.position.y - player.water.height;
     this.under = above < (this.under ? 0.12 : -0.12);
@@ -113,6 +120,6 @@ export class FollowCamera {
     const fov = lerp(wide + this.boost * config.sprintFieldOfViewBoost * settings.cameraShake, narrow, this.aim);
     if (Math.abs(fov - camera.fov) > 0.01) { camera.fov = fov; camera.updateProjectionMatrix(); }
     const near = camera.position.distanceTo(this.pivot.clone().setY(clamp(camera.position.y, this.pivot.y + 0.2, this.pivot.y + 1.6)));
-    return clamp((near - config.fadeEnd) / (config.fadeStart - config.fadeEnd), 0, 1);
+    return this.firstPerson ? 0 : clamp((near - config.fadeEnd) / (config.fadeStart - config.fadeEnd), 0, 1);
   }
 }

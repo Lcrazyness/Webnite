@@ -62,6 +62,9 @@ test('a key can be changed, and settings survive a reload', async ({ page }) => 
   await page.locator('[data-action="map"]').click();
   await page.keyboard.press('KeyN');
   await expect(page.locator('[data-action="map"]')).toHaveText('N');
+  await page.locator('[data-action="view"]').click();
+  await page.keyboard.press('KeyV');
+  await expect(page.locator('[data-action="view"]')).toHaveText('V');
   await page.reload();
   await expect(page.locator('#play')).toBeVisible({ timeout: 60000 });
   await page.locator('[data-tab="settings"]').click();
@@ -69,6 +72,7 @@ test('a key can be changed, and settings survive a reload', async ({ page }) => 
   await expect(page.locator('#set-renderDistance')).toHaveValue('3');
   await page.getByRole('button', { name: 'Controls' }).click();
   await expect(page.locator('[data-action="map"]')).toHaveText('N');
+  await expect(page.locator('[data-action="view"]')).toHaveText('V');
   expect(await page.evaluate(() => window.webnite.settings.fieldOfView)).toBe(95);
   expect(await page.evaluate(() => window.webnite.settings.renderDistance)).toBe(3);
 });

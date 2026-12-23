@@ -10,7 +10,7 @@ export const KEYS = {
   Move: { forward: ['KeyW', 'Move forward'], back: ['KeyS', 'Move back'], left: ['KeyA', 'Move left'], right: ['KeyD', 'Move right'], sprint: ['ShiftLeft', 'Sprint'], jump: ['Space', 'Jump, climb, open glider'], crouch: ['KeyC', 'Crouch, slide, dive'] },
   Fight: { reload: ['KeyR', 'Reload'], use: ['KeyE', 'Pick up, open, revive'], slot0: ['Digit1', 'Pickaxe'], slot1: ['Digit2', 'Slot 1'], slot2: ['Digit3', 'Slot 2'], slot3: ['Digit4', 'Slot 3'], slot4: ['Digit5', 'Slot 4'], slot5: ['Digit6', 'Slot 5'], shoulder: ['KeyK', 'Swap shoulder'] },
   Build: { wall: ['KeyQ', 'Wall'], ramp: ['KeyF', 'Ramp'], floor: ['KeyG', 'Floor'], roof: ['KeyV', 'Roof'], turn: ['KeyR', 'Turn piece'], material: ['KeyX', 'Change material'], edit: ['KeyT', 'Edit the piece you look at'] },
-  Other: { map: ['KeyM', 'Map'], bag: ['Tab', 'Inventory'], emote: ['KeyB', 'Emote wheel'], ping: ['KeyP', 'Ping'] },
+  Other: { map: ['KeyM', 'Map'], bag: ['Tab', 'Inventory'], emote: ['KeyB', 'Emote wheel'], ping: ['Mouse1', 'Ping'], view: ['KeyP', 'Toggle first-person'] },
   'Duel and training': { grapple: ['KeyQ', 'Grapple'], reset: ['KeyT', 'Back to start'] },
 };
 export const ACTIONS = Object.assign({}, ...Object.values(KEYS));
@@ -35,6 +35,7 @@ function clean(saved) {
   out.duel = cleanDuel(saved.duel);
   if (out.mode === 'zero') { out.mode = 'solo'; out.noBuild = true; } // Zero Build used to be its own mode.
   if (saved.keys && typeof saved.keys === 'object') for (const a in saved.keys) if (ACTIONS[a] && typeof saved.keys[a] === 'string') out.keys[a] = saved.keys[a];
+  if (out.keys.ping === 'KeyP') out.keys.ping = 'Mouse1';
   return out;
 }
 
