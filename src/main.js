@@ -1,0 +1,161 @@
+// Starts the game and moves between the lobby and the modes.
+import { initNav } from '../shared/ai/nav.js';
+import { STEP } from '../shared/sim/simulation.js';
+import { createIsland } from '../shared/world/island/island.js';
+import { itemOf } from '../shared/rules/profile.js';
+import { initPhysics } from '../shared/world/physics.js';
+import { music, play } from './core/audio.js';
+import { Input } from './core/input.js';
+import { Loop } from './core/loop.js';
+import { settings } from './core/settings.js';
+import { store } from './core/store.js';
+import { HarborMode, settleUnfinished } from './modes/harbor.js';
+import { LobbyScene } from './modes/lobbyScene.js';
+import { RoyaleMode } from './modes/royale.js';
+import { IslandView } from './render/island.js';
+import { loadSalvager, SALVAGERS } from './render/salvager.js';
+import { Stage } from './render/stage.js';
+import { setupThumbs } from './render/thumbs.js';
+import { Water } from './render/water.js';
+import { ask, curtain, liftCurtain } from './ui/dialog.js';
+import { $, h } from './ui/dom.js';
+import { Lobby, MODES } from './ui/lobby.js';
+import { padMenu } from './ui/navigate.js';
+import { settingsSheet } from './ui/pages/settings.js';
+import { hideSummary } from './ui/summary.js';
+
+/** Let the browser paint before the next piece of work. */
+const breathe = () => new Promise((done) => requestAnimationFrame(() => setTimeout(done, 0)));
+
+class App {
+  constructor(stage) {
+    this.stage = stage;
+    this.input = new Input(stage.renderer.domElement, (a) => this.#action(a));
+    this.paused = false;
+    this.loop = new Loop(STEP, () => this.mode.step(), (dt, alpha) => { this.input.pollPad((b) => this.#pad(b)); this.mode?.draw(dt, alpha, this.loop.paused); });
+  }
+
+  async build(progress) {
+    const island = createIsland();
+    progress(0.7); await breathe();
+    this.view = new IslandView(island);
+    this.sea = new Water(island.water, { size: 2600, z: 0, bright: true });
+    this.stage.scene.add(this.view.group, this.sea.group);
+    progress(0.85); await breathe();
+    this.lobbyScene = new LobbyScene(this, this.view, this.sea);
+    this.lobby = new Lobby({ launch: (o) => this.launch(o), changed: () => this.changed(), input: this.input, scene: this.lobbyScene });
+    this.royale = new RoyaleMode(this, this.view, this.sea);
+    this.changed();
+    progress(1);
+  }
+
+  #enter(mode, options) {
+    if (this.mode && this.mode !== mode) this.mode.leave(); else if (this.mode === mode && mode !== this.lobbyScene) mode.leave();
+    const outdoors = mode !== this.harbor;
+    this.view.group.visible = this.sea.group.visible = outdoors;
+    this.stage.look(mode.look);
+    this.mode = mode;
+    mode.start(options);
+  }
+
+  /** @param {{kind: 'royale' | 'duel' | 'explore', mode?: string, ranked?: boolean, seed?: number}} options */
+  async launch(options) {
+    if (this.launching) return;
+    this.launching = true;
+    this.options = options;
+    this.input.setActive(true); // Asks for the mouse while the click still counts.
+    this.lobby.hide(); $('pause').hidden = true;
+    music(false);
+    const name = options.kind === 'royale' ? MODES[options.mode].name : options.kind === 'explore' ? 'Free practice' : options.ranked ? 'Ranked duel' : 'Duel';
+    const bar = curtain(name, options.kind === 'royale' ? 'Loading the island and 99 bots' : 'Loading the harbor', itemOf(store.profile.equipped.loading).colors);
+    bar(0.3); await breathe(); await breathe();
+    if (options.kind === 'royale') this.#enter(this.royale, options); else { this.harbor ??= new HarborMode(this); this.#enter(this.harbor, options); }
+    bar(0.8); await breathe();
+    this.mode.draw(STEP, 1, true); // Upload everything before the picture lifts.
+    bar(1); await breathe();
+    liftCurtain();
+    this.launching = false;
+    this.playing = true;
+    this.resume();
+  }
+
+  toLobby(page = 'play') {
+    hideSummary();
+    this.playing = false; this.paused = false;
+    $('pause').hidden = true;
+    this.input.setActive(false);
+    this.#enter(this.lobbyScene);
+    this.loop.paused = false;
+    this.lobby.show(page);
+    music(true);
+  }
+
+  /** Give the mouse back, for a result card. The match can keep running behind it. */
+  hold(running = false) { this.loop.paused = !running; this.input.setActive(false); this.held = true; }
+  resume() { this.held = false; this.paused = false; this.loop.paused = false; $('pause').hidden = true; this.input.setActive(true); }
+
+  pause() {
+    if (!this.playing || this.held || this.launching) return;
+    if (this.mode.panel) { this.mode.open(null); return; }
+    this.paused = true; this.loop.paused = true;
+    this.input.setActive(false);
+    this.#drawPause(false);
+    play('back', { bus: 'interface' });
+  }
+  #drawPause(withSettings) {
+    const host = $('pause'), leave = this.mode.leaveCosts || 'Return to lobby', refresh = () => this.#drawPause(true);
+    host.hidden = false;
+    host.replaceChildren(withSettings ? h('div.wrap', settingsSheet({ refresh, changed: () => this.changed(), input: this.input }), h('button.btn.yellow', { onclick: () => this.#drawPause(false) }, 'Back'))
+      : h('div.panel', h('h1', 'Paused'), h('p', 'Every opponent is a bot, so the match waits for you.'), h('button.btn.yellow', { id: 'resume', onclick: () => this.resume() }, 'Resume'), h('button.btn', { onclick: () => this.#drawPause(true) }, 'Settings'), h('button.btn', { id: 'leave', onclick: () => this.toLobby() }, leave)));
+    if (!withSettings) $('resume').focus();
+  }
+
+  changed() {
+    const { stage } = this;
+    stage.scale = settings.resolution; stage.shadows(settings.shadows);
+    document.documentElement.style.setProperty('--hud', settings.hudScale);
+    this.resize();
+  }
+  resize() { for (const c of [this.lobbyScene?.camera, this.harbor?.follow.camera, this.royale?.follow?.camera]) if (c) this.stage.resize(c); }
+
+  #action(action) {
+    if (action === 'pause') { if (this.paused) this.resume(); else if (this.playing) this.pause(); else if (this.lobby && !document.querySelector('.modal')) this.lobby.act('back'); return; }
+    if (this.playing && !this.launching) this.mode.onAction?.(action);
+  }
+  #pad(button) {
+    const what = padMenu(button);
+    if (!what) return;
+    if (document.querySelector('.modal')) { if (what === 'back') document.querySelector('.modal [data-back], .modal .btn')?.click(); return; }
+    if (this.paused) { if (what === 'back' || what === 'start') this.resume(); return; }
+    if (this.playing) { if (what === 'back' && this.mode.panel) this.mode.open(null); return; }
+    this.lobby.act(what);
+  }
+}
+
+async function start() {
+  const bar = (k) => { $('bar').style.transform = `scaleX(${k})`; $('loading').setAttribute('aria-valuenow', String(Math.round(k * 100))); };
+  const fail = (text) => { $('loading').hidden = true; $('problem').hidden = false; $('problem').textContent = text; };
+  if (!document.createElement('canvas').getContext('webgl2')) return fail('This browser cannot run WebGL 2, which WEBNITE needs. Update your browser or turn on hardware acceleration.');
+  try {
+    let done = 0;
+    const jobs = [initPhysics(), initNav(), ...Object.keys(SALVAGERS).map((who) => loadSalvager(who))];
+    await Promise.all(jobs.map((job) => job.then(() => bar((++done / jobs.length) * 0.55))));
+    const stage = new Stage($('view'));
+    setupThumbs(stage.renderer);
+    settleUnfinished();
+    const app = new App(stage);
+    await app.build(bar);
+    addEventListener('resize', () => app.resize());
+    $('view').addEventListener('webglcontextlost', () => { app.loop.paused = true; app.input.setActive(false); ask({ title: 'The graphics card stopped', text: 'The browser lost its connection to the graphics card. Your progress is saved. Reload to keep playing.', yes: 'Reload', no: null }).then(() => location.reload()); });
+    // Let go of the keys when the page is hidden, and stop the match.
+    document.addEventListener('visibilitychange', () => { if (document.hidden) app.pause(); });
+    if (import.meta.env.DEV) window.webnite = { app, store, settings, get player() { return app.mode.player; }, get duels() { return app.harbor?.duels; }, get match() { return app.royale.match; }, get mode() { return app.mode; } };
+    app.toLobby();
+    app.loop.start();
+    $('boot').remove();
+    $('play')?.focus();
+    const gl = stage.renderer.getContext(), info = gl.getExtension('WEBGL_debug_renderer_info'), card = info ? String(gl.getParameter(info.UNMASKED_RENDERER_WEBGL)) : '';
+    if (!navigator.webdriver && /swiftshader|llvmpipe|software|basic render/i.test(card)) ask({ title: 'Hardware acceleration is off', text: 'Your browser is drawing without the graphics card, so the game will be very slow. Turn on graphics acceleration in the browser settings, then restart the browser.', yes: 'OK', no: null });
+  } catch (e) { console.error(e); fail(`The game could not start. ${e.message}`); }
+}
+start();

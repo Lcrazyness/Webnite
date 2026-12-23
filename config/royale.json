@@ -1,0 +1,230 @@
+{
+  "players": 100,
+  "waitSeconds": 10,
+  "health": 100,
+  "shield": 100,
+  "drop": {
+    "height": 185,
+    "speed": 46,
+    "openHeight": 42,
+    "dive": {
+      "fall": 24,
+      "steep": 36,
+      "glide": 21
+    },
+    "chute": {
+      "fall": 6,
+      "steep": 9,
+      "glide": 15
+    }
+  },
+  "storm": {
+    "first": 530,
+    "lootSeconds": 75,
+    "phases": [
+      {
+        "wait": 35,
+        "shrink": 65,
+        "radius": 345,
+        "damage": 1
+      },
+      {
+        "wait": 55,
+        "shrink": 60,
+        "radius": 215,
+        "damage": 1
+      },
+      {
+        "wait": 45,
+        "shrink": 50,
+        "radius": 125,
+        "damage": 2
+      },
+      {
+        "wait": 40,
+        "shrink": 40,
+        "radius": 66,
+        "damage": 5
+      },
+      {
+        "wait": 30,
+        "shrink": 32,
+        "radius": 28,
+        "damage": 8,
+        "move": 30
+      },
+      {
+        "wait": 15,
+        "shrink": 30,
+        "radius": 11,
+        "damage": 10,
+        "move": 24
+      },
+      {
+        "wait": 5,
+        "shrink": 40,
+        "radius": 0,
+        "damage": 10,
+        "move": 10
+      }
+    ]
+  },
+  "loot": {
+    "floor": {
+      "gun": 58,
+      "heal": 20,
+      "ammo": 14,
+      "mat": 8
+    },
+    "guns": {
+      "pistol": 15,
+      "magnum": 5,
+      "smg": 17,
+      "stinger": 3,
+      "ar": 24,
+      "heavyar": 7,
+      "pump": 14,
+      "autoshot": 8,
+      "sniper": 4,
+      "marksman": 5,
+      "rocket": 1.2
+    },
+    "heals": {
+      "bandage": 32,
+      "medkit": 14,
+      "minishield": 28,
+      "shield": 22,
+      "chowder": 2
+    },
+    "rarity": {
+      "floor": [
+        42,
+        30,
+        18,
+        8,
+        2,
+        0
+      ],
+      "chest": [
+        14,
+        28,
+        32,
+        20,
+        6,
+        0.6
+      ],
+      "supply": [
+        0,
+        0,
+        0,
+        40,
+        48,
+        12
+      ]
+    },
+    "ammo": {
+      "light": 24,
+      "medium": 20,
+      "heavy": 6,
+      "shells": 6,
+      "rockets": 2
+    },
+    "supplySeconds": [
+      180,
+      320,
+      460
+    ]
+  },
+  "bots": {
+    "nearMeters": 70,
+    "nearMost": 12,
+    "coarseSteps": 6,
+    "sightMeters": 85,
+    "hearMeters": 60,
+    "skillSpread": 0.16,
+    "leftOverTime": [
+      [
+        0,
+        1
+      ],
+      [
+        40,
+        0.95
+      ],
+      [
+        90,
+        0.8
+      ],
+      [
+        190,
+        0.55
+      ],
+      [
+        320,
+        0.33
+      ],
+      [
+        430,
+        0.18
+      ],
+      [
+        525,
+        0.09
+      ],
+      [
+        600,
+        0.03
+      ],
+      [
+        640,
+        0
+      ]
+    ]
+  },
+  "knock": {
+    "health": 100,
+    "bleed": 2.2,
+    "reviveSeconds": 5,
+    "reviveHealth": 30,
+    "crawl": 1.1
+  },
+  "reboot": {
+    "cardSeconds": 90,
+    "holdSeconds": 5,
+    "coolSeconds": 60
+  },
+  "modes": {
+    "solo": {
+      "name": "Solo",
+      "team": 1,
+      "build": true
+    },
+    "duos": {
+      "name": "Duos",
+      "team": 2,
+      "build": true
+    },
+    "trios": {
+      "name": "Trios",
+      "team": 3,
+      "build": true
+    },
+    "squads": {
+      "name": "Squads",
+      "team": 4,
+      "build": true
+    },
+    "ranked": {
+      "name": "Ranked Solo",
+      "team": 1,
+      "build": true,
+      "ranked": true
+    },
+    "zero": {
+      "name": "Zero Build Solo",
+      "team": 1,
+      "build": false
+    }
+  },
+  "potionSeconds": 30
+}

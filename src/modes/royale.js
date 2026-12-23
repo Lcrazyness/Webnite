@@ -1,0 +1,319 @@
+// A battle royale on the page: joins the match, draws it, and turns your keys into actions.
+import * as THREE from 'three';
+import guns from '../../config/weapons.json' with { type: 'json' };
+import items from '../../config/items.json' with { type: 'json' };
+import royale from '../../config/royale.json' with { type: 'json' };
+import { fillWithBots } from '../../shared/royale/fill.js';
+import { Match } from '../../shared/royale/match.js';
+import { finishMatch, itemOf, kitOf } from '../../shared/rules/profile.js';
+import { botSkill, tierOf } from '../../shared/rules/progress.js';
+import { angleTo } from '../../shared/sim/math.js';
+import { RAPIER } from '../../shared/world/physics.js';
+import { engine, listenFrom, play } from '../core/audio.js';
+import { settings } from '../core/settings.js';
+import { store } from '../core/store.js';
+import { Actor } from '../game/actor.js';
+import { FollowCamera } from '../game/camera.js';
+import { hearMatch } from '../game/royaleFeedback.js';
+import { Effects } from '../render/effects.js';
+import { Field } from '../render/field.js';
+import { SALVAGERS } from '../render/salvager.js';
+import { thumbsFor } from '../render/thumbs.js';
+import { Trails } from '../render/trails.js';
+import { RoyaleHud } from '../ui/royaleHud.js';
+import { showSummary } from '../ui/summary.js';
+import { debugLines } from './harbor.js';
+
+const MATS = ['wood', 'stone', 'metal'], TILE = items.build.tile, HIGH = items.build.high, TRAIL = ['#FFFFFF', '#DCEFFF'];
+
+export class RoyaleMode {
+  look = 'island';
+
+  constructor(app, view, water) {
+    this.app = app; this.view = view; this.water = water;
+    this.root = new THREE.Group(); app.stage.scene.add(this.root);
+    this.effects = new Effects(); this.trails = new Trails();
+    this.root.add(this.effects.group, this.trails.mesh);
+    this.hud = new RoyaleHud(this);
+    this.pool = [];
+    this.root.visible = false;
+  }
+
+  start(options) {
+    this.options = options;
+    const { profile } = store, rules = royale.modes[options.mode], { input } = this.app;
+    this.view.reset();
+    this.field?.dispose();
+    this.field = new Field(); this.root.add(this.field.group);
+    const match = this.match = new Match({ mode: options.mode, seed: options.seed ?? (Date.now() >>> 0) % 1e6 + 1, players: options.players, noBuild: options.noBuild });
+    this.skill = botSkill(profile.progress, !!rules.ranked);
+    this.follow = new FollowCamera(match.sim.world, innerWidth / innerHeight);
+    this.follow.reach = 340;
+    this.kit = kitOf(profile.equipped);
+    const you = this.player = match.join('you', profile.name, () => this.#command());
+    you.persona = this.kit.who;
+    thumbsFor(Object.keys(guns.types), Object.keys(items.heals), this.kit.wrap);
+    match.pace.focus = you;
+    fillWithBots(match, this.skill);
+    for (const p of match.players) { p.kit = p === you ? this.kit : outfit(p); p.view = null; }
+    this.actors = new Map();
+    for (const a of this.pool) a.salvager.model.visible = false;
+    this.you = new Actor(you, this.kit.who, 0, this.kit);
+    this.root.add(this.you.salvager.model);
+    this.build = null; this.turn = 0; this.mat = 'wood'; this.edit = null; this.waitToWatch = 0; this.done = null; this.watching = null; this.panel = null; this.marker = null; this.wait = 0; this.time = 0;
+    this.tally = { built: 0, healed: 0, places: new Set() };
+    this.pings = [];
+    you.emote = null;
+    hearMatch(this);
+    this.follow.yaw = 0; this.follow.pitch = -0.1;
+    this.hud.start();
+    this.root.visible = true;
+    input.freeze(false);
+  }
+
+  get leaveCosts() { return this.done || this.match.phase === 'wait' ? '' : 'Leave match'; }
+  /** Whoever the camera is on. */
+  get subject() { return this.watching ?? this.player; }
+
+  /* ---- Your keys ---- */
+
+  #command() {
+    const { app: { input }, follow, player, match } = this, c = input.sample(follow.yaw, follow.pitch);
+    c.grapple = false; c.aimAt = null; c.shootAt = this.shootAt ?? null;
+    if (this.panel || input.frozen) c.fire = c.aim = c.use = c.reload = false;
+    if (player.emote && (c.moveX || c.moveZ || c.fire || c.jump || c.aim || player.state !== 'ground')) player.emote = null;
+    if (this.edit) { this.#editClick(c.fire); c.fire = c.aim = c.reload = false; } else if (this.build && !player.aboard && match.canAct(player)) {
+      c.reload = c.aim = false;
+      if (c.fire && this.plan?.ok) { const piece = match.build(player, this.build, { yaw: follow.yaw, pitch: follow.pitch, turn: this.turn }, this.mat); if (piece) this.tally.built++; }
+      c.fire = false;
+    }
+    player.building = !!(this.build || this.edit);
+    return c;
+  }
+
+  onAction(action) {
+    const { match, player, hud, app: { input } } = this;
+    if (action === 'debug') return hud.toggleDebug();
+    if (this.done && !this.watching) return;
+    if (action === 'map' || action === 'bag') return this.open(this.panel === action ? null : action);
+    if (this.watching) { if (action === 'next' || action === 'previous') this.#watch(action === 'next' ? 1 : -1); return; }
+    if (this.panel || input.frozen && action !== 'emote') return;
+    if (action.startsWith('slot')) { this.#stopBuilding(); return match.select(player, Number(action[4])); }
+    if (action === 'next' || action === 'previous') { if (this.build) return this.#pick(['wall', 'ramp', 'floor', 'roof'][(['wall', 'ramp', 'floor', 'roof'].indexOf(this.build) + (action === 'next' ? 1 : 3)) % 4]); const n = items.slots + 1; return match.select(player, (player.inventory.active + (action === 'next' ? 1 : n - 1)) % n); }
+    if (['wall', 'ramp', 'floor', 'roof'].includes(action)) return this.#pick(action);
+    if (action === 'build') return this.build ? this.#stopBuilding() : this.#pick('wall');
+    if (action === 'turn') { if (this.build) this.turn = (this.turn + 1) % 4; return; }
+    if (action === 'material' || (action === 'second' && this.build)) { if (this.edit) return; this.mat = MATS[(MATS.indexOf(this.mat) + 1) % 3]; play('click', { bus: 'interface' }); return; }
+    if (action === 'edit') return this.#startEdit();
+    if (action === 'shoulder') return this.follow.swapShoulder();
+    if (action === 'emote') { if (player.state === 'ground' && !player.knocked) hud.wheel(true); return; }
+    if (action === 'ping' && this.shootAt) this.ping(this.shootAt);
+  }
+
+  /** Open the map or inventory, or close whichever is open. */
+  open(panel) { this.panel = panel; this.hud.panel(panel); this.app.input.freeze(!!panel); play(panel ? 'click' : 'back', { bus: 'interface' }); }
+
+  emote(id) {
+    this.app.input.freeze(false);
+    const item = itemOf(id);
+    if (!item || this.player.out) return;
+    this.#stopBuilding();
+    this.player.emote = item.move; this.player.emoteFrom = this.time;
+  }
+
+  ping(at, waypoint = false) { play('ping', { bus: 'interface' }); if (waypoint) this.marker = { x: at.x, y: this.match.island.terrain.at(at.x, at.z), z: at.z }; else { this.pings = this.pings.slice(-2); this.pings.push({ ...at, life: 8 }); } }
+
+  #pick(kind) {
+    if (!this.match.mode.build) return this.hud.say('Building is off in this match');
+    if (!this.match.canAct(this.player)) return;
+    this.edit = null; this.turn = 0;
+    this.build = kind;
+    if (!this.player.inventory.mats[this.mat]) this.mat = MATS.find((m) => this.player.inventory.mats[m] > 0) ?? this.mat;
+    this.match.stopUsing(this.player);
+    play('click', { bus: 'interface', volume: 0.6 });
+  }
+  #stopBuilding() { this.build = this.edit = null; }
+
+  /** What the crosshair touches within reach. */
+  #touch(reach) {
+    const { follow: { camera, forward }, player, match } = this, o = camera.position, skip = Math.hypot(o.x - player.position.x, o.z - player.position.z);
+    this.ray ??= new RAPIER.Ray({ x: 0, y: 0, z: 0 }, { x: 0, y: 0, z: 1 });
+    this.ray.origin = { x: o.x + forward.x * skip * 0.6, y: o.y + forward.y * skip * 0.6, z: o.z + forward.z * skip * 0.6 }; this.ray.dir = { x: forward.x, y: forward.y, z: forward.z };
+    const hit = match.sim.world.castRay(this.ray, reach, true, RAPIER.QueryFilterFlags.ONLY_FIXED);
+    if (!hit) return null;
+    const t = hit.timeOfImpact;
+    return { thing: match.owners.get(hit.collider.handle), x: this.ray.origin.x + forward.x * t, y: this.ray.origin.y + forward.y * t, z: this.ray.origin.z + forward.z * t };
+  }
+
+  #startEdit() {
+    const { match, player } = this;
+    if (this.edit) { const { piece, mask } = this.edit; this.edit = null; if (!piece.gone && mask !== piece.mask) { if (match.building.edit(player, piece, mask)) play('build', { at: player.position }); } return; }
+    const found = this.#touch(8)?.thing;
+    if (!found?.piece || found.team !== player.team) return this.hud.say('Look at something your team built to edit it');
+    if (found.kind === 'ramp') { match.building.edit(player, found, 0); play('build', { at: player.position }); return; }
+    if (found.kind === 'roof') return this.hud.say('Roofs cannot be edited');
+    this.build = null; this.edit = { piece: found, mask: found.mask, held: false };
+  }
+
+  /** Which of the nine tiles the crosshair is on, worked out on the piece's own plane. */
+  #editTile() {
+    const { piece } = this.edit, { camera, forward } = this.follow, o = camera.position, x0 = piece.i * TILE, z0 = piece.j * TILE, y0 = piece.q * HIGH / 4;
+    let u, v;
+    if (piece.kind === 'floor') { const t = (y0 - o.y) / forward.y; if (!(t > 0)) return -1; u = (o.x + forward.x * t - x0) / TILE; v = (o.z + forward.z * t - z0) / TILE; } else if (piece.turn % 2 === 0) { const t = (z0 - o.z) / forward.z; if (!(t > 0)) return -1; u = (o.x + forward.x * t - x0) / TILE; v = (o.y + forward.y * t - y0) / HIGH; } else { const t = (x0 - o.x) / forward.x; if (!(t > 0)) return -1; u = (o.z + forward.z * t - z0) / TILE; v = (o.y + forward.y * t - y0) / HIGH; }
+    return u < 0 || u >= 1 || v < 0 || v >= 1 ? -1 : Math.floor(v * 3) * 3 + Math.floor(u * 3);
+  }
+
+  #editClick(fire) {
+    const e = this.edit;
+    if (e.piece.gone) { this.edit = null; return; }
+    if (!fire) { e.held = false; return; }
+    const n = this.#editTile();
+    if (n < 0) return;
+    if (!e.held) { e.held = true; e.cut = !!(e.mask & (1 << n)); }
+    const next = e.cut ? e.mask & ~(1 << n) : e.mask | (1 << n);
+    if (next && next !== e.mask) { e.mask = next; play('click', { bus: 'interface', volume: 0.5 }); }
+  }
+
+  /* ---- Watching after you are out ---- */
+
+  spectate() { this.#watch(0); this.app.resume(); }
+  #watch(by) {
+    const mates = this.match.living.filter((p) => p.team === this.player.team && p !== this.player), list = mates.length ? mates : this.match.living;
+    if (!list.length) return;
+    const by0 = this.player.knockedBy ?? this.player.lastHitBy;
+    let i = this.watching ? list.indexOf(this.watching) : list.indexOf(by0);
+    i = this.watching ? (i + by + list.length) % list.length : Math.max(0, i);
+    this.watching = list[i]; this.match.pace.focus = this.watching;
+    this.follow.pivot = null; this.follow.yaw = this.watching.lookYaw;
+  }
+
+  /* ---- The match loop ---- */
+
+  step() {
+    const { match, player } = this;
+    this.you.capture();
+    for (const a of this.actors.values()) a.capture();
+    match.step();
+    this.time += 1 / 60;
+    if (settings.autoPickup && match.sim.ticks % 12 === 0 && match.canAct(player)) { const f = match.reachFor(player); if (f?.kind === 'item' && ['gun', 'heal'].includes(f.target.item.kind) && player.inventory.slots.includes(null)) match.take(player, f.target); }
+    if (player.state === 'ground' && !player.aboard && match.phase !== 'wait') { const at = match.island.terrain.placeAt(player.position.x, player.position.z); if (at && !this.tally.places.has(at.id)) { this.tally.places.add(at.id); this.hud.place(at.name); } }
+    if (this.watching?.out) this.#watch(0);
+    if (this.waitToWatch > 0 && (this.waitToWatch -= 1 / 60) <= 0 && player.out && !this.done) this.#watch(0);
+    if (player.landedAt === undefined && player.state === 'ground' && !player.aboard && match.phase !== 'wait') player.landedAt = match.time;
+    if (this.wait > 0 && (this.wait -= 1 / 60) <= 0) this.#summary();
+  }
+
+  /** Rebooted by a teammate: play on. */
+  back() { this.watching = null; this.waitToWatch = 0; this.match.pace.focus = this.player; this.follow.pivot = null; this.feet = null; this.you.capture(); this.you.salvager.model.visible = true; }
+
+  /** Your part is over: you won, or your team is out. */
+  finish(place) {
+    if (this.done) return;
+    const { player, match, tally } = this, s = player.score, wins = place === 1;
+    const result = { mode: this.options.mode, ranked: !!match.mode.ranked, place, noBuild: !match.mode.build, teams: Math.ceil(match.size / match.mode.team), seconds: s.seconds || match.time, elims: s.elims, damage: s.damage, heads: s.heads, opened: s.opened, mats: s.mats, built: tally.built, healed: tally.healed, places: tally.places.size, revives: s.revives, at: Date.now() };
+    const before = store.profile, out = finishMatch(before, result);
+    store.set(out.profile);
+    this.done = { ...out, before, result, tier: tierOf(this.skill), by: player.out ? player.eliminatedBy : null };
+    this.#stopBuilding();
+    if (this.panel) this.open(null);
+    this.hud.over(wins);
+    play(wins ? 'victory' : 'down', { bus: 'interface' });
+    this.wait = wins ? 5 : 2.4;
+  }
+  #summary() { this.app.hold(true); showSummary(this.done, { again: () => this.app.launch({ ...this.options, seed: undefined }), lobby: () => this.app.toLobby(), watch: this.match.phase !== 'over' && this.match.living.length > 1 ? () => this.spectate() : null }); }
+
+  /** Leaving early still counts the match, at the place you had. */
+  leave() {
+    if (!this.done && this.match.phase !== 'wait') this.finish(this.match.teamsLeft);
+    this.wait = 0; engine(null);
+    this.hud.stop();
+    this.root.visible = false;
+    for (const a of this.actors.values()) a.salvager.model.visible = false;
+    this.you.salvager.model.removeFromParent();
+    this.field.dispose(); this.field = null;
+    this.unhear?.();
+    this.match.sim.world.free();
+    this.match = null;
+  }
+
+  /** Real models for the players simulated in full, borrowed from a pool. */
+  #cast() {
+    const { match, actors } = this, want = [...match.pace.full].filter((p) => p !== this.player && !p.aboard && !(p.out && p.gone > 1.2));
+    for (const [p, a] of actors) if (!want.includes(p)) { a.salvager.model.visible = false; a.busy = false; actors.delete(p); p.view = null; }
+    for (const p of want) {
+      if (actors.has(p)) continue;
+      const { kit } = p;
+      let a = this.pool.find((x) => !x.busy && x.who === kit.who && x.kit.key === kit.key) ?? (this.pool.length < 18 ? null : this.pool.find((x) => !x.busy));
+      if (!a) { a = new Actor(p, kit.who, this.pool.length, kit); this.root.add(a.salvager.model); this.pool.push(a); } else if (a.who !== kit.who || a.kit.key !== kit.key) { a.player = p; a.wear(kit.who, kit); }
+      a.player = p; a.busy = true; a.lastY = null; a.capture(); a.salvager.model.visible = true; a.salvager.setFade(1);
+      actors.set(p, a);
+    }
+  }
+
+  draw(dt, alpha, paused) {
+    const { app: { input, stage }, match, follow, player, you, hud } = this;
+    if (!match) return;
+    const scoped = !!player.weapon.spec?.scope, look = input.takeLook(dt, player.aiming, scoped), moving = paused ? 0 : dt;
+    if (!paused) follow.turn(look.x, look.y);
+    this.#cast();
+    for (const a of this.actors.values()) a.draw(moving || 1e-4, alpha);
+    if (player.emote) player.emoteTime = this.time - player.emoteFrom;
+    you.salvager.model.visible = !player.aboard && !(player.out && player.gone > 1.2);
+    if (you.salvager.model.visible) you.draw(moving || 1e-4, alpha);
+    const { subject } = this, actor = this.watching ? this.actors.get(this.watching) : you, feet = actor?.drawn ?? (this.feet ??= new THREE.Vector3()).copy(subject.position);
+    if (this.watching && !paused) follow.yaw += angleTo(follow.yaw, subject.lookYaw) * Math.min(1, dt * 4);
+    let solid = 1;
+    if (player.aboard && !this.watching) {
+      const at = match.shipAt(match.ship.time + (alpha - 1) / 60), { camera } = follow, p = Math.min(0.5, follow.pitch), cp = Math.cos(p), f = follow.forward.set(Math.sin(follow.yaw) * cp, Math.sin(p), Math.cos(follow.yaw) * cp);
+      camera.position.set(at.x - f.x * 38, at.y + 9 - f.y * 38, at.z - f.z * 38);
+      camera.lookAt(camera.position.x + f.x, camera.position.y + f.y, camera.position.z + f.z);
+      if (Math.abs(camera.fov - 75) > 0.01) { camera.fov = 75; camera.updateProjectionMatrix(); }
+      follow.pivot = null;
+    } else { solid = follow.update(dt, feet, subject, settings); (actor ?? you).salvager.setFade(solid * (scoped && follow.aim > 0.75 && !this.watching ? 0 : 1)); }
+    this.shootAt = player.out || player.aboard ? null : follow.shotPoint(you.drawn, player);
+
+    // Building and editing previews.
+    this.plan = this.build && match.canAct(player) ? match.building.plan(player, this.build, { yaw: follow.yaw, pitch: follow.pitch, turn: this.turn }) : null;
+    if (!match.canAct(player)) this.#stopBuilding();
+    this.field.ghost(this.edit ? { ...this.edit.piece, mask: this.edit.mask, ok: true } : this.plan, this.edit || player.inventory.mats[this.mat] >= items.build.cost);
+    const { weak } = player;
+    this.field.weak.visible = !!weak && weak.until > match.time && !weak.thing.broken && player.inventory.active === 0;
+    if (this.field.weak.visible) this.field.weak.position.set(weak.x, weak.y, weak.z);
+    this.field.pin.visible = !!this.marker;
+    if (this.marker) this.field.pin.position.set(this.marker.x, 100, this.marker.z);
+
+    this.#air(moving);
+    this.view.update(moving, follow.camera.position);
+    this.field.update(moving, { match, alpha: paused ? 1 : alpha, eye: subject.position, detailed: this.actors.size ? new Map([...this.actors, [player, you]]) : new Map([[player, you]]), camera: follow.camera });
+    this.water.update(moving, [player, ...this.actors.keys()]);
+    this.effects.update(moving, follow.camera);
+    this.trails.update(moving);
+    for (const p of this.pings) p.life -= moving;
+    this.pings = this.pings.filter((p) => p.life > 0);
+
+    const inside = !player.aboard && match.phase !== 'wait' && match.storm.beyond(subject.position) > 0;
+    this.look = inside ? 'storm' : 'island'; stage.look(this.look);
+    stage.dive(!player.aboard && follow.under);
+    stage.follow(player.aboard && !this.watching ? this.field.ship.position : feet);
+    stage.render(follow.camera);
+    if (player.vehicle) { engine(paused ? null : Math.abs(player.vehicle.speed) / player.vehicle.rules.top, player.vehicle.kind); if (!paused && player.vehicle.riders[0] === player && Math.abs(look.x) < 1e-4) { this.steady = (this.steady ?? 0) + dt; if (this.steady > 1 && Math.abs(player.vehicle.speed) > 3) follow.yaw += angleTo(follow.yaw, player.vehicle.yaw) * Math.min(1, dt * 2.5); } else this.steady = 0; }
+    listenFrom(follow.camera.position, follow.yaw);
+    hud.update(dt, { match, player, subject, follow, build: this.build, plan: this.plan, edit: this.edit, mat: this.mat, marker: this.marker, pings: this.pings, scoped: scoped && player.aiming && follow.aim > 0.75 && !this.watching, watching: this.watching, stats: () => [...debugLines(this.app), `bot skill ${this.skill.toFixed(2)}   full bots ${this.match.pace.full.size - 1}   mood ${this.match.pace.temper.toFixed(2)}`].join('\n') });
+  }
+
+  /** Contrails behind anyone falling. */
+  #air(dt) {
+    if (!dt) return;
+    this.puff = (this.puff ?? 0) + dt;
+    if (this.puff < 0.045) return;
+    this.puff = 0;
+    for (const [p, a] of [[this.player, this.you], ...this.actors]) if (p.state === 'dive' && !p.aboard) for (const k of [-1, 1]) { const colors = p.kit.trail ?? TRAIL, c = Math.cos(p.yaw), s = Math.sin(p.yaw); this.trails.add(a.drawn.x + c * k * 0.45, a.drawn.y + 0.8, a.drawn.z - s * k * 0.45, { color: colors[Math.floor(Math.random() * colors.length)], size: 0.12, life: 1.1 }); }
+  }
+}
+
+/** Something for each bot to wear, from its own number. */
+const STYLES = [null, null, { hue: 0.33, sat: 1.2, light: 1.1 }, { hue: 0.62, sat: 1.3, light: 0.95 }, { hue: 0.8, sat: 1.1, light: 1.2 }], BACKS = [null, 'barrel', 'tank', null, 'shell', 'lantern'], PICKS = ['salvage', 'anchor', 'salvage', 'bell'], SAILS = ['tarp', 'gull', 'ray', 'tarp', 'storm'];
+function outfit(p) {
+  const n = p.look, i = n % STYLES.length, b = (n >> 3) % BACKS.length;
+  return { who: SALVAGERS[p.persona] ? p.persona : 'tobin', style: STYLES[i], back: BACKS[b], pick: PICKS[(n >> 6) % PICKS.length], glider: SAILS[(n >> 8) % SAILS.length], wrap: null, key: `${i}.${b}` };
+}

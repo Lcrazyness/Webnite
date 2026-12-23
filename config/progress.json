@@ -1,0 +1,8 @@
+{
+  "level": { "first": 100, "more": 25, "most": 50 },
+  "xp": { "win": 120, "loss": 50, "perDamage": 0.1, "mostDamage": 40, "rankedShare": 1.25 },
+  "ranks": ["Driftwood", "Copper", "Brass", "Silver", "Pearl", "Lantern"],
+  "rank": { "size": 100, "win": 25, "loss": 15, "roundBonus": 5 },
+  "skill": { "start": 0.05, "casualMost": 0.8, "levels": 11, "rankedStart": 0.3, "rankedOverCasual": 0.1 },
+  "tiers": [{ "name": "Deckhand", "to": 0.34 }, { "name": "Sailor", "to": 0.7 }, { "name": "Captain", "to": 1 }]
+}

@@ -1,0 +1,17 @@
+{
+  "daily": { "count": 3, "xp": 60, "cogs": 40, "pool": [
+    { "id": "d-chest", "text": "Open chests", "count": "opened", "goal": 5 }, { "id": "d-damage", "text": "Deal damage to opponents", "count": "damage", "goal": 300 },
+    { "id": "d-elim", "text": "Eliminate opponents", "count": "elims", "goal": 3 }, { "id": "d-live", "text": "Survive, in minutes", "count": "minutes", "goal": 12 },
+    { "id": "d-top25", "text": "Finish in the top 25", "count": "top25", "goal": 2 }, { "id": "d-mats", "text": "Harvest materials", "count": "mats", "goal": 300 },
+    { "id": "d-build", "text": "Build structures", "count": "built", "goal": 20 }, { "id": "d-play", "text": "Play matches", "count": "matches", "goal": 3 },
+    { "id": "d-heal", "text": "Use healing items or shields", "count": "healed", "goal": 5 } ] },
+  "weekly": { "count": 5, "xp": 200, "cogs": 120, "pool": [
+    { "id": "w-elim", "text": "Eliminate opponents", "count": "elims", "goal": 25 }, { "id": "w-heads", "text": "Land headshots", "count": "heads", "goal": 20 },
+    { "id": "w-damage", "text": "Deal damage to opponents", "count": "damage", "goal": 3000 }, { "id": "w-top10", "text": "Finish in the top 10", "count": "top10", "goal": 5 },
+    { "id": "w-chest", "text": "Open chests", "count": "opened", "goal": 40 }, { "id": "w-places", "text": "Visit named places", "count": "places", "goal": 12 }, { "id": "w-win", "text": "Win a match", "count": "wins", "goal": 1 } ] },
+  "match": {
+    "xp": { "play": 20, "perMinute": 10, "perElim": 20, "top": [[1, 150], [10, 60], [25, 35], [50, 15]] },
+    "ranked": { "top": [[1, 40], [10, 25], [25, 10], [50, 0], [100, -15]], "perElim": 3, "mostElims": 15 },
+    "cogs": { "play": 10, "perElim": 12, "top": [[1, 200], [10, 50], [25, 25], [50, 10]], "perLevel": 50 }
+  }
+}
