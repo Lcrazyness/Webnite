@@ -3,7 +3,7 @@
 ## Unreleased: First-person camera
 
 ### Added
-- Toggle first-person view with P by default in matches, or choose another key in Settings > Controls. The player's weapon moves into the camera view; the existing third-person camera remains the default. Ping now defaults to the middle mouse button.
+- Toggle first-person view with P by default in matches, or choose another key in Settings > Controls. First-person renders the chosen character's own skinned arms and hands with the equipped weapon held by the same animated rig; the full character remains intact in third-person. Ping now defaults to the middle mouse button.
 
 ## Unreleased: Adjustable render distance
 

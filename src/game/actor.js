@@ -23,6 +23,7 @@ export class Actor {
     this.line = new GrappleLine();
     this.gun = this.held.group;
     this.muzzle = new THREE.Vector3();
+    this.firstPerson = false;
     this.capture();
     this.wear(who);
   }
@@ -36,7 +37,8 @@ export class Actor {
     this.salvager = createSalvager(who, kit.style);
     this.animator = new Animator(this.salvager.model, who, this.seed);
     this.line.wear(this.salvager.model);
-    if (this.firstPersonCamera) this.firstPersonCamera.add(this.gun); else this.salvager.model.add(this.gun);
+    this.salvager.model.add(this.gun);
+    this.salvager.setFirstPerson(this.firstPerson);
     this.glider = null;
     if (kit.back) {
       const j = this.animator.rig.joints.upperChest, back = new THREE.Group();
@@ -63,12 +65,10 @@ export class Actor {
   /** Show or hide everything belonging to this player. */
   show(on) { this.salvager.model.visible = on; this.line.group.visible &&= on; }
 
-  /** Move the held weapon into the camera for a first-person view. */
-  setFirstPerson(camera = null) {
-    if (this.firstPersonCamera === camera) return;
-    this.gun.removeFromParent();
-    this.firstPersonCamera = camera;
-    (camera ?? this.salvager.model).add(this.gun);
+  /** Switch the character from its full body to its own weighted arms and hands. */
+  setFirstPerson(on = false) {
+    this.firstPerson = !!on;
+    this.salvager.setFirstPerson(this.firstPerson);
   }
 
   /** World position of the end of the barrel. */
@@ -105,15 +105,8 @@ export class Actor {
     const under = player.state === 'glide';
     if (under && !this.glider) { this.glider = new THREE.Group(); const g = shapeOf('glider', this.kit.glider ?? 'tarp'), m = new THREE.Mesh(g, gearMaterial()); m.castShadow = true; this.glider.add(m, new THREE.Mesh(g, inkMaterial())); model.add(this.glider); this.open = 0; }
     if (this.glider) { this.open = under ? Math.min(1, this.open + dt * 5) : 0; this.glider.visible = under; this.glider.scale.set(this.open, 0.6 + 0.4 * this.open, this.open); this.glider.position.y = 2.9 * (1 - this.open) - 0.62; }
-    if (this.firstPersonCamera) {
-      this.gun.position.set(0.28, -0.3, -0.58);
-      this.gun.rotation.set(-0.04, Math.PI, 0.02);
-      this.gun.scale.setScalar(0.72);
-    } else {
-      this.gun.position.copy(this.animator.gun.at);
-      this.gun.quaternion.copy(this.animator.gun.turn);
-      this.gun.scale.set(1, 1, 1);
-    }
+    this.gun.position.copy(this.animator.gun.at);
+    this.gun.quaternion.copy(this.animator.gun.turn);
     this.line.draw(dt, player.grapple, this.salvager.model);
   }
 }
