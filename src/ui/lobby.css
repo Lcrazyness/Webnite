@@ -91,3 +91,8 @@ img:not([src]) { visibility: hidden; }
 .stock .grid:not(.big) { grid-template-columns: repeat(6, 1fr); }
 @media (max-width: 760px) { .settings header, .settings .tabs { flex-wrap: wrap; } .settings .tabs { gap: 6px; } .settings .tabs .btn { padding: 6px 10px; font-size: 16px; } }
 #lobby { grid-template-columns: minmax(0, 1fr); } .topbar { min-width: 0; }
+
+/* The No build switch, above Play. */
+.switch { display: flex; align-items: center; justify-content: space-between; min-height: 44px; padding: 4px 20px; border: 0; border-radius: 9px; background: rgba(6, 18, 56, .55); color: #fff; cursor: pointer; } .switch:hover { background: rgba(6, 18, 56, .75); }
+.switch b { font: 700 17px/1 "Archivo"; } .switch i { position: relative; width: 48px; height: 26px; border-radius: 13px; background: #5B647C; transition: background .15s; } .switch i::after { content: ""; position: absolute; left: 3px; top: 3px; width: 20px; height: 20px; border-radius: 50%; background: #fff; transition: transform .15s; }
+.switch[aria-checked="true"] i { background: #F9E03C; } .switch[aria-checked="true"] i::after { transform: translateX(22px); background: #1B1730; }

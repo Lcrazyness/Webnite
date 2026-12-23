@@ -1,9 +1,9 @@
 {
   "slots": 5,
   "heals": {
-    "bandage": { "name": "Bandages", "rarity": 0, "seconds": 3, "health": 15, "healthTo": 75, "stack": 15, "gives": 5 },
+    "bandage": { "name": "Bandages", "rarity": 0, "seconds": 3, "health": 15, "healthTo": 100, "stack": 15, "gives": 5 },
     "medkit": { "name": "Medkit", "rarity": 1, "seconds": 7, "health": 100, "healthTo": 100, "stack": 3, "gives": 1 },
-    "minishield": { "name": "Small Shield Tonic", "rarity": 1, "seconds": 2, "shield": 25, "shieldTo": 50, "stack": 6, "gives": 3 },
+    "minishield": { "name": "Small Shield Tonic", "rarity": 1, "seconds": 2, "shield": 25, "shieldTo": 100, "stack": 6, "gives": 3 },
     "shield": { "name": "Shield Tonic", "rarity": 2, "seconds": 4, "shield": 50, "shieldTo": 100, "stack": 3, "gives": 1 },
     "chowder": { "name": "Captain's Chowder", "rarity": 4, "seconds": 9, "health": 100, "healthTo": 100, "shield": 100, "shieldTo": 100, "stack": 1, "gives": 1 }
   },

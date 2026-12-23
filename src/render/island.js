@@ -3,18 +3,20 @@ import * as THREE from 'three';
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { noise, SIZE, N, CELL, HALF } from '../../shared/world/island/terrain.js';
 import { createRandom } from '../../shared/sim/random.js';
+import { shapeOf } from './gear.js';
 import { toonMaterial } from './toon.js';
 
-const PX = 1024, C = (hex) => { const n = parseInt(hex.slice(1), 16); return [n >> 16, (n >> 8) & 255, n & 255]; };
+const PX = 1536, C = (hex) => { const n = parseInt(hex.slice(1), 16); return [n >> 16, (n >> 8) & 255, n & 255]; };
 const GRASS = [C('#6FBF4B'), C('#5FB045'), C('#83CC58')], SAND = C('#EBD9A0'), WET = C('#CDBB86'), ROCK = C('#9A9C98'), CLIFF = C('#7F8486'), ROAD = C('#C9AE84'), EDGE = C('#A98F68'), PAVE = C('#B9BDBC'), DIRT = C('#B4935E'), SNOW = C('#F2F6F8'), DEEP = C('#2C86B5'), SHALLOW = C('#56BFD6'), SEA = C('#1F6A9A');
-const PAVED = new Set(['clockwork', 'gutter', 'docks', 'ruins']);
+const REGION = 128;
+const PAVED = new Set(['clockwork', 'gutter', 'docks', 'ruins', 'wheel', 'fort', 'motel', 'depot']);
 const mix = (a, b, k) => [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k];
 
 /** One painting of the ground. The terrain wears it, and the map is made from it. */
 function paintGround(terrain, places) {
   const out = new Uint8Array(PX * PX * 4), step = SIZE / PX;
   // Roads are slow to measure, so do it on a coarser grid and blend.
-  const R = 512, road = new Float32Array(R * R);
+  const R = PX / 2, road = new Float32Array(R * R);
   for (let j = 0; j < R; j++) for (let i = 0; i < R; i++) { const x = (i + 0.5) * (SIZE / R) - HALF, z = (j + 0.5) * (SIZE / R) - HALF; road[j * R + i] = terrain.at(x, z) > 0.5 ? terrain.road(x, z) : 0; }
   for (let j = 0; j < PX; j++) for (let i = 0; i < PX; i++) {
     const x = (i + 0.5) * step - HALF, z = (j + 0.5) * step - HALF, y = terrain.at(x, z), slope = y > 0 ? terrain.slope(x, z) : 0;
@@ -23,7 +25,7 @@ function paintGround(terrain, places) {
     if (y > 27) c = mix(c, SNOW, Math.min(1, (y - 27) / 5 + fine * 0.6 - 0.3) > 0.5 ? 1 : 0);
     if (slope > 0.62) c = fine > 0.5 ? ROCK : CLIFF;
     if (y < 2.2 + fine * 0.9) c = y < 0.35 ? WET : SAND;
-    for (const p of places) { const d = Math.hypot(x - p.x, z - p.z); if (d < p.r - 3 + fine * 6 && slope < 0.5 && y > 1.4) c = PAVED.has(p.id) ? (((Math.floor(x / 4) + Math.floor(z / 4)) & 1) ? PAVE : mix(PAVE, [255, 255, 255], 0.09)) : p.id === 'barrow' && fine > 0.45 ? DIRT : p.id === 'ribs' ? SAND : c; }
+    for (const p of places) { const d = Math.hypot(x - p.x, z - p.z); if (d < p.r - 3 + fine * 6 && slope < 0.5 && y > 1.4) c = PAVED.has(p.id) ? (((Math.floor(x / 4) + Math.floor(z / 4)) & 1) ? PAVE : mix(PAVE, [255, 255, 255], 0.09)) : (p.id === 'barrow' || p.id === 'mill' || p.id === 'camp') && fine > 0.45 ? DIRT : p.id === 'ribs' || p.id === 'salt' ? SAND : p.id === 'quarry' ? (fine > 0.5 ? ROCK : DIRT) : c; }
     const u = Math.min(R - 1.001, Math.max(0, (i + 0.5) / 2 - 0.5)), v = Math.min(R - 1.001, Math.max(0, (j + 0.5) / 2 - 0.5)), a = Math.floor(u), b = Math.floor(v), fu = u - a, fv = v - b, o = b * R + a;
     const w = (road[o] * (1 - fu) + road[o + 1] * fu) * (1 - fv) + (road[o + R] * (1 - fu) + road[o + R + 1] * fu) * fv;
     if (w > 0.3 && y > 0.8) c = w > 0.55 ? ROAD : EDGE;
@@ -35,7 +37,7 @@ function paintGround(terrain, places) {
 
 /** The map picture: the ground from above with shading, water and roofs. North (+Z) is up and east (-X) is right. */
 function paintMap(island, ground) {
-  const canvas = document.createElement('canvas'), S = 1024;
+  const canvas = document.createElement('canvas'), S = 1536;
   canvas.width = canvas.height = S;
   const g = canvas.getContext('2d'), image = g.createImageData(S, S), { terrain } = island;
   for (let j = 0; j < S; j++) for (let i = 0; i < S; i++) {
@@ -59,7 +61,7 @@ function paintMap(island, ground) {
 }
 
 function terrainMesh(terrain, texture) {
-  const group = new THREE.Group(), material = toonMaterial(), K = 40; // 4 x 4 pieces, so what is behind you is skipped.
+  const group = new THREE.Group(), material = toonMaterial(), K = 32; // 8 x 8 pieces, so what is behind you is skipped.
   material.map = texture;
   for (let cj = 0; cj < N; cj += K) for (let ci = 0; ci < N; ci += K) {
     const at = [], uv = [], normal = [], index = [], V = K + 1;
@@ -80,6 +82,7 @@ function terrainMesh(terrain, texture) {
 
 /** Unit shapes, a little darker at the foot so things sit on the ground. */
 function unit(shape) {
+  if (shape.startsWith('sedan')) return shapeOf('vehicle', 'sedan', shape.slice(5)).clone().translate(0, -0.81, 0).scale(1 / 1.9, 1 / 1.62, 1 / 4.2);
   let g;
   if (shape === 'box') g = new THREE.BoxGeometry(1, 1, 1);
   else if (shape === 'cylinder') g = new THREE.CylinderGeometry(0.5, 0.5, 1, 14);
@@ -100,7 +103,7 @@ function unit(shape) {
 function clouds() {
   const random = createRandom(411), bits = [], g = new THREE.IcosahedronGeometry(1, 2), m = new THREE.Matrix4(), q = new THREE.Quaternion(), c = new THREE.Color();
   for (let i = 0; i < 26; i++) {
-    const a = (i / 26) * Math.PI * 2 + random() * 0.4, r = 230 + random() * 330, y = 165 + random() * 70, w = 14 + random() * 20;
+    const a = (i / 26) * Math.PI * 2 + random() * 0.4, r = 380 + random() * 460, y = 235 + random() * 90, w = 20 + random() * 30;
     for (let k = 0; k < 6; k++) { const s = w * (0.45 + random() * 0.5); bits.push([Math.sin(a) * r + (k - 2.5) * w * 0.62, y + random() * w * 0.2, Math.cos(a) * r + (random() - 0.5) * w, s]); }
   }
   const mesh = new THREE.InstancedMesh(g, new THREE.ShaderMaterial({ fog: false, vertexShader: 'varying float h; void main() { h = normalize(mat3(instanceMatrix) * normal).y; gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(position, 1.0); }', fragmentShader: 'varying float h; void main() { gl_FragColor = vec4(mix(vec3(0.62, 0.8, 0.95), vec3(1.0), smoothstep(-0.7, 0.35, h)), 1.0);\n#include <colorspace_fragment>\n}' }), bits.length);
@@ -120,17 +123,19 @@ export class IslandView {
     const material = toonMaterial(), leaves = toonMaterial({ leaves: true }), m = new THREE.Matrix4(), e = new THREE.Euler(0, 0, 0, 'YXZ'), q = new THREE.Quaternion(), color = new THREE.Color();
     this.sway = { value: 0 };
     this.slots = [];
-    const by = Map.groupBy(island.parts.map((p, i) => [p, i]), ([p]) => p.shape);
-    this.meshes = [...by].map(([shape, list]) => {
-      const soft = shape === 'blob' || shape === 'cone', mesh = new THREE.InstancedMesh(unit(shape), soft ? leaves : material, list.length);
+    // Split by shape and by region, so whatever is behind you or lost in the haze costs nothing.
+    const by = Map.groupBy(island.parts.map((p, i) => [p, i]), ([p]) => `${p.shape}${p.shape === 'sedan' ? p.color : ''} ${Math.floor((p.at[0] + HALF) / REGION)} ${Math.floor((p.at[2] + HALF) / REGION)}`), units = new Map();
+    this.meshes = [...by].map(([key, list]) => {
+      const [shape] = key.split(' '), painted = shape.startsWith('sedan'); if (!units.has(shape)) units.set(shape, unit(shape));
+      const soft = shape === 'blob' || shape === 'cone', mesh = new THREE.InstancedMesh(units.get(shape), soft ? leaves : material, list.length);
       list.forEach(([p, i], n) => {
         const lift = p.shape === 'box' ? 1.0004 + (i % 7) * 0.0006 : 1; // A hair of difference stops coplanar faces from flickering.
         m.compose(new THREE.Vector3(...p.at), q.setFromEuler(e.set(p.pitch, p.yaw, 0)), new THREE.Vector3(p.size[0] * lift, p.size[1] * lift, p.size[2] * lift));
-        mesh.setMatrixAt(n, m); mesh.setColorAt(n, color.set(p.color));
+        mesh.setMatrixAt(n, m); mesh.setColorAt(n, color.set(painted ? '#FFFFFF' : p.color));
         this.slots[i] = [mesh, n, m.clone()];
       });
       mesh.castShadow = mesh.receiveShadow = true;
-      mesh.frustumCulled = false;
+      mesh.computeBoundingSphere(); mesh.boundingSphere.radius += 1;
       this.group.add(mesh);
       return mesh;
     });
@@ -150,7 +155,9 @@ export class IslandView {
     for (const i of this.island.things[thing.index].parts) { const [mesh, n] = this.slots[i]; mesh.setMatrixAt(n, none); mesh.instanceMatrix.needsUpdate = true; }
   }
 
-  update(dt) {
+  /** @param {{x: number, z: number}} eye */
+  update(dt, eye) {
+    if (eye) for (const mesh of this.meshes) { const s = mesh.boundingSphere; mesh.visible = Math.hypot(s.center.x - eye.x, s.center.z - eye.z) - s.radius < 540; }
     this.clouds.visible = true; this.clouds.rotation.y += dt * 0.0025;
     const m = new THREE.Matrix4(), t = new THREE.Matrix4();
     this.shaking = this.shaking.filter((s) => {

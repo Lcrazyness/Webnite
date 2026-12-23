@@ -155,7 +155,7 @@ export function finishMatch(profile, r) {
   for (const k of ['matches', 'wins', 'top10', 'top25', 'elims', 'damage', 'heads', 'opened', 'mats', 'built', 'healed', 'revives', 'minutes']) stats[k] = Math.round(((stats[k] ?? 0) + (counts[k] ?? 0)) * 10) / 10;
   stats.bestElims = Math.max(stats.bestElims ?? 0, r.elims); stats.bestPlace = Math.min(stats.bestPlace ?? 999, r.place);
   stats[`${r.mode}Matches`] = (stats[`${r.mode}Matches`] ?? 0) + 1; if (won) stats[`${r.mode}Wins`] = (stats[`${r.mode}Wins`] ?? 0) + 1;
-  next = { ...next, stats, quests: { ...next.quests, now }, history: [{ at: r.at, mode: r.mode, place: r.place, elims: r.elims, damage: Math.round(r.damage), seconds: Math.round(r.seconds), xp: gained }, ...next.history].slice(0, KEEP) };
+  next = { ...next, stats, quests: { ...next.quests, now }, history: [{ at: r.at, mode: r.mode, noBuild: !!r.noBuild, place: r.place, elims: r.elims, damage: Math.round(r.damage), seconds: Math.round(r.seconds), xp: gained }, ...next.history].slice(0, KEEP) };
   const level = next.progress.level;
   next = earn({ ...next, cogs: next.cogs + coins }, gained);
   const points = r.ranked ? bonus(quests.match.ranked.top, r.place) + Math.min(quests.match.ranked.mostElims, r.elims * quests.match.ranked.perElim) : 0;

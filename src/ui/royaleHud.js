@@ -12,7 +12,10 @@ import { store } from '../core/store.js';
 import { howText } from '../game/royaleFeedback.js';
 import { portrait, thumb } from '../render/thumbs.js';
 import { clock, h, icon } from './dom.js';
+import { SIZE } from '../../shared/world/island/terrain.js';
 import { drawMap, heading } from './mapView.js';
+
+const MAP = SIZE + 20;
 
 const RAD = Math.PI / 180, KINDS = ['wall', 'ramp', 'floor', 'roof'], MATS = ['wood', 'stone', 'metal'], v = new THREE.Vector3();
 const rarity = (item) => guns.rarities[describe(item).rarity];
@@ -104,7 +107,7 @@ export class RoyaleHud {
 
   /* ---- Panels ---- */
   panel(name) { const { e } = this; e.big.hidden = name !== 'map'; e.bag.hidden = name !== 'bag'; if (name === 'bag') this.#bag(); if (name === 'map') this.mapSlow = 0; }
-  #mark(ev) { const r = this.e.map.getBoundingClientRect(), at = { x: 330 - ((ev.clientX - r.left) / r.width) * 660, z: 330 - ((ev.clientY - r.top) / r.height) * 660 }, m = this.mode.marker; if (m && Math.hypot(m.x - at.x, m.z - at.z) < 14) { this.mode.marker = null; play('back', { bus: 'interface' }); } else this.mode.ping(at, true); this.mapSlow = 0; }
+  #mark(ev) { const r = this.e.map.getBoundingClientRect(), at = { x: MAP / 2 - ((ev.clientX - r.left) / r.width) * MAP, z: MAP / 2 - ((ev.clientY - r.top) / r.height) * MAP }, m = this.mode.marker; if (m && Math.hypot(m.x - at.x, m.z - at.z) < 14) { this.mode.marker = null; play('back', { bus: 'interface' }); } else this.mode.ping(at, true); this.mapSlow = 0; }
 
   wheel(on) {
     const { e, mode } = this, { emotes } = store.profile.equipped;
@@ -196,7 +199,7 @@ export class RoyaleHud {
     e.watch.hidden = !s.watching; if (s.watching) { set(e.watchName, s.watching.name); e.over.hidden = true; }
 
     drawMap(this.miniCtx, { w: 300, x: subject.position.x, z: subject.position.z, meters: player.aboard ? 420 : 170 }, { picture: this.mode.view.map, ...s, time: this.time });
-    if (!e.big.hidden && (this.mapSlow -= 0.07) <= 0) { this.mapSlow = 0.2; drawMap(this.mapCtx, { w: 900, x: 0, z: 0, meters: 660 }, { picture: this.mode.view.map, ...s, names: true, time: this.time }); }
+    if (!e.big.hidden && (this.mapSlow -= 0.07) <= 0) { this.mapSlow = 0.2; drawMap(this.mapCtx, { w: 900, x: 0, z: 0, meters: MAP }, { picture: this.mode.view.map, ...s, names: true, time: this.time }); }
     if (!e.debug.hidden) e.debug.textContent = s.stats();
   }
 

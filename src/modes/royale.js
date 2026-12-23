@@ -41,9 +41,9 @@ export class RoyaleMode {
     this.options = options;
     const { profile } = store, rules = royale.modes[options.mode], { input } = this.app;
     this.view.reset();
-    this.field?.group.removeFromParent();
+    this.field?.dispose();
     this.field = new Field(); this.root.add(this.field.group);
-    const match = this.match = new Match({ mode: options.mode, seed: options.seed ?? (Date.now() >>> 0) % 1e6 + 1, players: options.players });
+    const match = this.match = new Match({ mode: options.mode, seed: options.seed ?? (Date.now() >>> 0) % 1e6 + 1, players: options.players, noBuild: options.noBuild });
     this.skill = botSkill(profile.progress, !!rules.ranked);
     this.follow = new FollowCamera(match.sim.world, innerWidth / innerHeight);
     this.follow.reach = 340;
@@ -121,7 +121,7 @@ export class RoyaleMode {
   ping(at, waypoint = false) { play('ping', { bus: 'interface' }); if (waypoint) this.marker = { x: at.x, y: this.match.island.terrain.at(at.x, at.z), z: at.z }; else { this.pings = this.pings.slice(-2); this.pings.push({ ...at, life: 8 }); } }
 
   #pick(kind) {
-    if (!this.match.mode.build) return this.hud.say('Building is off in Zero Build');
+    if (!this.match.mode.build) return this.hud.say('Building is off in this match');
     if (!this.match.canAct(this.player)) return;
     this.edit = null; this.turn = 0;
     this.build = kind;
@@ -207,7 +207,7 @@ export class RoyaleMode {
   finish(place) {
     if (this.done) return;
     const { player, match, tally } = this, s = player.score, wins = place === 1;
-    const result = { mode: this.options.mode, ranked: !!match.mode.ranked, place, teams: Math.ceil(match.size / match.mode.team), seconds: s.seconds || match.time, elims: s.elims, damage: s.damage, heads: s.heads, opened: s.opened, mats: s.mats, built: tally.built, healed: tally.healed, places: tally.places.size, revives: s.revives, at: Date.now() };
+    const result = { mode: this.options.mode, ranked: !!match.mode.ranked, place, noBuild: !match.mode.build, teams: Math.ceil(match.size / match.mode.team), seconds: s.seconds || match.time, elims: s.elims, damage: s.damage, heads: s.heads, opened: s.opened, mats: s.mats, built: tally.built, healed: tally.healed, places: tally.places.size, revives: s.revives, at: Date.now() };
     const before = store.profile, out = finishMatch(before, result);
     store.set(out.profile);
     this.done = { ...out, before, result, tier: tierOf(this.skill), by: player.out ? player.eliminatedBy : null };
@@ -227,7 +227,7 @@ export class RoyaleMode {
     this.root.visible = false;
     for (const a of this.actors.values()) a.salvager.model.visible = false;
     this.you.salvager.model.removeFromParent();
-    this.field.group.removeFromParent();
+    this.field.dispose(); this.field = null;
     this.unhear?.();
     this.match.sim.world.free();
     this.match = null;
@@ -280,8 +280,8 @@ export class RoyaleMode {
     if (this.marker) this.field.pin.position.set(this.marker.x, 100, this.marker.z);
 
     this.#air(moving);
-    this.view.update(moving);
-    this.field.update(moving, { match, eye: subject.position, detailed: this.actors.size ? new Map([...this.actors, [player, you]]) : new Map([[player, you]]), camera: follow.camera });
+    this.view.update(moving, follow.camera.position);
+    this.field.update(moving, { match, alpha: paused ? 1 : alpha, eye: subject.position, detailed: this.actors.size ? new Map([...this.actors, [player, you]]) : new Map([[player, you]]), camera: follow.camera });
     this.water.update(moving, [player, ...this.actors.keys()]);
     this.effects.update(moving, follow.camera);
     this.trails.update(moving);

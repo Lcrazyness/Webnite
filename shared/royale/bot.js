@@ -24,6 +24,7 @@ export class Bot {
     this.think = this.random() * 0.3; this.look = this.random() * 0.2;
     this.foe = null; this.seen = 0; this.known = null; this.age = 99;
     this.side = 1; this.sideTime = 0; this.trigger = 0; this.burst = false; this.hop = 0; this.stuck = 0; this.fear = 0; this.wall = 0;
+    this.hide = 0; this.box = null; this.rush = 0; this.rushAt = 0; this.forget = 0;
     this.wobble = { x: 0, y: 0, tx: 0, ty: 0, time: 0 }; this.settled = 0;
     this.skip = new Set();
     this.target = this.#chooseLanding();
@@ -125,7 +126,7 @@ export class Bot {
 
   /** Pick what to do next. */
   #plan() {
-    const { match, player, random, persona } = this, p = player.position, { storm } = match, next = storm.next;
+    const { match, player, random, persona, skill } = this, p = player.position, { storm } = match, next = storm.next;
     const wet = storm.beyond(p), late = Math.hypot(p.x - next.x, p.z - next.z) - next.radius, wait = storm.state === 'wait' ? storm.clock : 0;
     const mates = match.living.filter((o) => o.team === player.team && o !== player);
     const hurtMate = mates.find((o) => o.knocked && flat(o.position, p) < 45);
@@ -138,13 +139,18 @@ export class Bot {
       const best = RANGE[player.weapon.spec?.class ?? 'ar'] * 0.6 + persona.range * 0.4, d = flat(this.known, p);
       if (this.age < 0.8 && d < best * 1.35 && d > best * 0.4) { this.path = []; this.goalKind = 'fight'; this.goal = null; return; }
       const a = Math.atan2(p.x - this.known.x, p.z - this.known.z) + (random() - 0.5) * (0.8 + persona.flank * 1.6), r = this.fear > 0.5 && player.health.share < 0.35 ? best * 1.8 : best * 0.8;
-      return this.#go('fight', this.known.x + Math.sin(a) * r, this.known.z + Math.cos(a) * r);
+      // Better players look at a few places and take the highest.
+      let to = { x: this.known.x + Math.sin(a) * r, z: this.known.z + Math.cos(a) * r }, high = match.nav.height(to.x, to.z);
+      for (let i = 1; i < 1 + skill * 5; i++) { const b = a + (i % 2 ? 1 : -1) * i * 0.35, x = this.known.x + Math.sin(b) * r, z = this.known.z + Math.cos(b) * r, y = match.nav.height(x, z); if (y > high + 0.8 && match.nav.open(x, z)) { high = y; to = { x, z }; } }
+      return this.#go('fight', to.x, to.z);
     }
     const card = match.cards.find((c) => c.team === player.team && flat(c, p) < 90 && storm.beyond(c) < 0);
     if (card) return this.#go('card', card.x, card.z, card);
     if (player.cards?.length) { const t = match.towers.filter((o) => !(o.cool > match.time) && storm.beyond(o) < -5).sort((a, b) => flat(a, p) - flat(b, p))[0]; if (t && flat(t, p) < 220) return this.#go('tower', t.x, t.z, t); }
     const loot = this.#findLoot();
     if (loot) return this.#go(loot.kind, loot.t.x, loot.t.z, loot.t);
+    const mats = this.#findMats();
+    if (mats) { this.chop = 0; return this.#go('harvest', mats.x, mats.z, mats); }
     const lead = mates.find((o) => !o.brain) ?? mates[0];
     if (lead && lead.team === player.team && !lead.aboard && (!lead.brain || match.players.indexOf(lead) < match.players.indexOf(player)) && flat(lead.position, p) > 14) { const a = random() * 6.28; return this.#go('follow', lead.position.x + Math.sin(a) * 6, lead.position.z + Math.cos(a) * 6); }
     // Nothing near: hunt toward where the match is going.
@@ -155,18 +161,36 @@ export class Bot {
 
   #arrive() {
     const { goal, goalKind, match, player } = this;
+    if (goalKind === 'harvest') { const t = goal.extra; this.chop ||= match.time; if (t.broken || match.time - this.chop > 9) { this.skip.add(t); this.think = 0; } else if (player.inventory.active === 0) this.command.fire = true; return; }
     if (goalKind === 'card' || goalKind === 'tower') { this.command.use = true; return; }
     if (goalKind === 'item') { if (match.ground.all.has(goal.extra.id)) this.#grab(goal.extra); this.think = 0; } else if (goalKind === 'chest') { this.command.use = true; if (goal.extra.open) this.think = 0; else if ((this.waitUse = (this.waitUse ?? 0) + 1) > 60) { this.skip.add(goal.extra.id); this.waitUse = 0; this.think = 0; } } else if (goalKind === 'revive') { this.command.use = true; player.lookYaw = this.yaw; if (!goal.extra.knocked) this.think = 0; } else if (goalKind !== 'fight') this.think = Math.min(this.think, 0.4);
   }
 
-  /** Hold the right thing: the gun for this distance, or a heal when it is quiet. */
+  /** The heal that fits best, if it is worth the time. Weaker bots forget, or drink at silly moments. */
+  #medicine() {
+    const { player: { health, inventory }, skill, random, match } = this;
+    if (this.forget > match.time) return -1;
+    let best = -1, top = 0;
+    inventory.slots.forEach((s, i) => {
+      if (s?.kind !== 'heal') return;
+      const h = items.heals[s.type], life = h.health ? clamp(Math.min(100, health.now + h.health) - health.now, 0, 100) : 0, more = h.shield ? clamp(Math.min(health.armorMost, health.armor + h.shield) - health.armor, 0, 100) : 0, waste = (h.health ?? 0) + (h.shield ?? 0) - life - more;
+      const worth = (life * 1.3 + more - waste * 0.6 * skill) / (h.seconds + 2);
+      if (life + more > 4 && worth > top) { top = worth; best = i; }
+    });
+    // Full or nearly full: a good player saves it for later.
+    if (best >= 0 && random() > 0.35 + skill * 0.65) { this.forget = match.time + 4 + random() * 8; return -1; }
+    return best;
+  }
+
+  /** Hold the right thing: the gun for this distance, a heal when it is quiet or there is cover, or the pickaxe for materials. */
   #choose() {
-    const { player, match } = this, v = player.inventory, foe = this.known && this.age < 2.5;
-    if (!foe && !player.using) {
-      const heal = v.slots.findIndex((s) => s?.kind === 'heal' && player.health.helps(items.heals[s.type]));
-      if (heal >= 0 && this.goalKind !== 'storm' && !player.inStorm && (player.health.now < 70 || this.age > 6)) { match.select(player, heal + 1); return true; }
+    const { player, match } = this, v = player.inventory, foe = this.known && this.age < 2.5 && !this.#hidden;
+    if (!foe && !player.using && this.goalKind !== 'storm' && !player.inStorm) {
+      const heal = this.#medicine();
+      if (heal >= 0) { match.select(player, heal + 1); return true; }
     }
     if (player.using && !foe) return true;
+    if (this.goalKind === 'harvest' && !this.known) { if (v.active) match.select(player, 0); return false; }
     const d = this.known ? flat(this.known, player.position) : 25;
     let best = 0, score = -1;
     v.slots.forEach((s, i) => { if (s?.kind !== 'gun') return; const g = guns.types[s.type]; if (!s.ammo && !v.ammo[g.ammo]) return; const fit = WANT[g.class] + s.rarity * 0.5 - Math.abs(Math.log(d / RANGE[g.class])) * 2.6 + (s.ammo ? 0.8 : 0) + (v.active === i + 1 ? 0.7 : 0) + 10; if (fit > score) { score = fit; best = i + 1; } });
@@ -174,18 +198,85 @@ export class Bot {
     return false;
   }
 
-  /** Throw up a wall when shot at. Better players do it more. */
-  #shield(dt) {
+  /** Behind something solid, or boxed in, where the enemy cannot see. */
+  get #hidden() { return !!this.known && this.age > 0.35 && (this.hide > this.match.time || !!this.box); }
+
+  /** The strongest material there is enough of. */
+  #stuff(pieces = 1) { const { mats } = this.player.inventory; return ['metal', 'stone', 'wood'].find((m) => mats[m] >= pieces * items.build.cost); }
+
+  #put(kind, yaw, mat, pitch = 0) { this.player.buildWait = 0; return this.match.build(this.player, kind, { yaw, pitch }, mat); }
+
+  /** Four walls to heal behind. One comes down again when it is time to leave. */
+  #boxIn(yaw) {
+    const mat = this.#stuff(4);
+    if (!mat) return false;
+    this.box = [0, 1, 2, 3].map((n) => this.#put('wall', yaw + n * Math.PI / 2, mat)).filter(Boolean);
+    if (this.box.length < 2) { this.box = null; return false; }
+    this.boxUntil = this.match.time + 9;
+    return true;
+  }
+  #unbox() { const { box, match } = this; this.box = null; const door = box.filter((b) => !b.gone).at(-1); if (door) match.building.remove(door); this.think = 0; }
+
+  /** Open the middle of your own wall to shoot through it. Beginners do not know the trick and walk around. */
+  #window() {
+    const { shell, match, player, skill, random } = this;
+    this.shell = null;
+    if (!shell.gone && skill > 0.4 && random() < skill * 1.1 && player.health.now > 35 && flat({ x: (shell.i + 0.5) * 4, z: (shell.j + 0.5) * 4 }, player.position) < 6) { match.building.edit(player, shell, 0b111000111); this.known && (this.age = Math.min(this.age, 1)); this.think = 0; }
+  }
+
+  /** The nearest spot close by that the enemy cannot see. */
+  #findCover() {
+    const { match: { nav }, player: { position: p }, known, random, skill } = this, eye = { x: known.x, y: known.y + 1.6, z: known.z }, start = random() * 6.28, tries = 6 + Math.round(skill * 12);
+    let best = null, least = 99;
+    for (let i = 0; i < tries; i++) {
+      const a = start + i * 2.4, r = 2 + (i / tries) * 11, x = p.x + Math.sin(a) * r, z = p.z + Math.cos(a) * r;
+      if (r > least || !nav.open(x, z) || !nav.straight(p.x, p.z, x, z)) continue;
+      const y = nav.height(x, z);
+      if (Math.abs(y - p.y) < 3 && !this.#clear(eye, { x, y: y + 1.1, z })) { best = { x, z }; least = r; }
+    }
+    return best;
+  }
+
+  /** Under fire, hurt or out of ammo: build, or use what is around. How often and how well depends on skill. */
+  #protect(dt) {
     this.wall -= dt;
-    const { player, match, skill, random } = this, v = player.inventory;
-    if (!match.mode.build || this.wall > 0 || this.fear < 0.8 || !this.known || flat(this.known, player.position) < 7) return;
-    const mat = ['metal', 'stone', 'wood'].find((m) => v.mats[m] >= 10);
-    this.wall = 1.2 + random() * 2.5;
-    if (!mat || random() > 0.15 + skill * 0.75) return;
-    const yaw = Math.atan2(this.known.x - player.position.x, this.known.z - player.position.z);
-    match.build(player, 'wall', { yaw, pitch: 0 }, mat);
-    if (skill > 0.55 && random() < skill * 0.6) { player.buildWait = 0; match.build(player, 'ramp', { yaw, pitch: 0 }, mat); }
-    this.fear = 0.3; this.think = Math.min(this.think, 0.3);
+    if (this.shell && this.match.time > this.shellAt) this.#window();
+    const { player, match, skill, random, persona } = this, p = player.position, { health } = player;
+    if (this.box) { if (this.box.every((b) => b.gone) || match.time > this.boxUntil || (!player.using && !this.fear && (match.time > this.boxUntil - 6)) || this.goalKind === 'storm') this.#unbox(); return; }
+    if (this.wall > 0 || !this.known || !this.armed || this.goalKind === 'storm') return;
+    const hurt = health.now < 45, dry = player.weapon.reloading, d = flat(this.known, p);
+    if (this.fear < 0.8 && !(hurt && this.age < 4) && !(dry && skill > 0.4) && !(skill > 0.5 && d > 12 && this.age < 0.3 && random() < 0.05)) return;
+    this.wall = 2.6 - skill * 1.7 + random() * 1.6;
+    if (random() > 0.12 + skill * 0.83) return; // Beginners mostly just stand there.
+    const yaw = Math.atan2(this.known.x - p.x, this.known.z - p.z);
+    if (match.mode.build && this.#stuff() && random() < 0.35 + skill * 0.55) {
+      const mat = this.#stuff();
+      if (hurt && skill > 0.45 && this.#medicine() >= 0 && this.#boxIn(yaw)) { this.fear = 0; return; }
+      if (d < 5) { if (skill > 0.7) this.#put('ramp', yaw, mat); return; }
+      this.shell = this.#put('wall', yaw, mat); this.shellAt = match.time + 1.5 - skill * 0.9;
+      if (skill > 0.35 && random() < skill * 0.45) { this.#put('ramp', yaw, this.#stuff() ?? mat); if (skill > 0.55 && d < 40 && !hurt) { this.rush = 2.4; this.rushAt = 0; } }
+      this.fear = 0.3;
+      return;
+    }
+    const spot = random() < 0.35 + persona.cover * 0.4 + skill * 0.35 ? this.#findCover() : null;
+    if (spot) { this.#go('cover', spot.x, spot.z); this.hide = 0; this.think = 3.5; this.fear = 0.3; }
+  }
+
+  /** Climb toward the enemy on ramps with a wall in front: the high ground wins fights. */
+  #push(dt, yaw) {
+    const { player, match } = this, mat = this.#stuff();
+    this.rush -= dt; this.rushAt -= dt;
+    if (!mat || !this.known || player.state !== 'ground' && player.state !== 'air') { this.rush = 0; return; }
+    if (this.rushAt <= 0 && player.state === 'ground') { this.rushAt = 0.42; if (this.skill > 0.75 && this.random() < 0.3) this.#put('wall', yaw, mat, 0.2); this.#put('ramp', yaw, mat); if (match.building.pieces.size > 900) this.rush = 0; }
+  }
+
+  /** Something breakable close by, when materials run low. Better players stock up far more. */
+  #findMats() {
+    const { match, player, skill } = this, p = player.position, { mats } = player.inventory;
+    if (!match.mode.build || mats.wood + mats.stone + mats.metal > 20 + skill * 330 || this.random() > 0.25 + skill * 0.75) return null;
+    let best = null, near = 24;
+    for (const t of match.things) { if (t.broken || t.most > 5000 || Math.abs(t.x - p.x) > near || Math.abs(t.z - p.z) > near || this.skip.has(t)) continue; const d = flat(t, p); if (d < near && match.storm.beyond(t) < -8) { near = d; best = t; } }
+    return best;
   }
 
   /** @returns {object} the command for this step */
@@ -201,14 +292,15 @@ export class Bot {
     if (this.look <= 0) { this.#watch(0.2 - this.look); this.look = 0.2; }
     const fighting = this.known && this.age < 1.2 && this.armed;
     if (player.state === 'swim') { const to = match.nav.nearest(p.x, p.z, 40) ?? { x: 0, z: 0 }; this.yaw += angleTo(this.yaw, Math.atan2(to.x - p.x, to.z - p.z)) * Math.min(1, 6 * dt); c.yaw = this.yaw; c.moveZ = 1; c.jump = true; return c; }
-    if (this.think <= 0 || (fighting && this.goalKind !== 'fight' && this.goalKind !== 'storm')) { this.#plan(); this.think = (fighting ? 0.9 : 2.2) * (0.7 + random() * 0.6); }
+    if (this.think <= 0 || (fighting && !['fight', 'storm', 'cover'].includes(this.goalKind))) { this.#plan(); this.think = (fighting ? 0.9 : 2.2) * (0.7 + random() * 0.6); }
     const healing = this.#choose();
-    this.#shield(dt);
+    this.#protect(dt);
+    if (this.goalKind === 'cover' && this.goal && flat(this.goal, p) < 1.3 && !(this.hide > match.time)) { this.hide = match.time + 1.2 + (1 - persona.nerve) * 2 + (player.health.now < 50 ? 3 : 0); this.think = this.hide - match.time; }
 
     // Follow the path.
     while (this.path.length && flat(this.path[0], p) < 0.9) this.path.shift();
     let x = 0, z = 0, far = this.path.length ? flat(this.path.at(-1), p) : 0;
-    if (this.path.length) { const d = flat(this.path[0], p) || 1; x = (this.path[0].x - p.x) / d; z = (this.path[0].z - p.z) / d; } else if (this.goal && !fighting) { if (flat(this.goal, p) < (this.goalKind === 'revive' ? 1.9 : 1.7)) this.#arrive(); else this.think = Math.min(this.think, 0.1); }
+    if (this.path.length) { const d = flat(this.path[0], p) || 1; x = (this.path[0].x - p.x) / d; z = (this.path[0].z - p.z) / d; } else if (this.goal && !fighting) { if (flat(this.goal, p) < (this.goalKind === 'revive' ? 1.9 : this.goalKind === 'harvest' ? 2.6 : 1.7)) this.#arrive(); else this.think = Math.min(this.think, 0.1); }
 
     let yaw = x || z ? Math.atan2(x, z) : this.yaw + Math.sin(match.time * 0.9 + player.team) * dt * 1.2, pitch = 0, d = 20;
     if (this.known && this.age < 2.5) {
@@ -217,10 +309,10 @@ export class Bot {
       d = Math.max(1, Math.hypot(kx - p.x, kz - p.z));
       yaw = Math.atan2(kx - p.x, kz - p.z);
       pitch = Math.atan2(this.known.y + 1.1 - p.y - eyeHeight(player), d);
-    } else if (this.goal && !this.path.length && this.goal.extra) yaw = Math.atan2(this.goal.x - p.x, this.goal.z - p.z);
+    } else if (this.goal && !this.path.length && this.goal.extra) { yaw = Math.atan2(this.goal.x - p.x, this.goal.z - p.z); if (this.goalKind === 'harvest') pitch = Math.atan2(Math.min(this.goal.extra.y, p.y + 1.4) - p.y - eyeHeight(player), Math.max(1, flat(this.goal, p))); }
     wobble.time -= dt;
     if (wobble.time <= 0) {
-      const size = ability.aimErrorDegrees * (this.foe?.brain ? 2.4 - 1.5 * match.pace.temper : 0.85) * persona.steady * RAD * (1 + 0.9 * Math.exp(-this.settled * 1.5)) * (player.aiming ? 0.75 : 1), a = random() * 6.28, r = Math.sqrt(random()) * size;
+      const size = (this.foe?.brain ? ability.aimErrorDegrees * (2.4 - 1.5 * match.pace.temper) : ability.missPeopleDegrees) * persona.steady * RAD * (1 + 0.9 * Math.exp(-this.settled * 1.5)) * (player.aiming ? 0.75 : 1), a = random() * 6.28, r = Math.sqrt(random()) * size;
       wobble.tx = Math.cos(a) * r; wobble.ty = Math.sin(a) * r * 0.6; wobble.time = 0.18 + random() * 0.3;
     }
     wobble.x += (wobble.tx - wobble.x) * Math.min(1, 7 * dt); wobble.y += (wobble.ty - wobble.y) * Math.min(1, 7 * dt);
@@ -230,6 +322,7 @@ export class Bot {
     this.pitch = approach(this.pitch, clamp(pitch, -1.2, 1.2), most * 0.7);
     c.yaw = this.yaw + wobble.x; c.pitch = this.pitch + wobble.y;
 
+    if (this.rush > 0) { this.#push(dt, yaw); if (this.rush > 0) { x = Math.sin(yaw); z = Math.cos(yaw); } }
     if (healing) { c.fire = true; x *= 0.5; z *= 0.5; } else if (fighting && player.weapon.item) {
       const g = player.weapon.spec;
       this.trigger -= dt;
@@ -244,9 +337,10 @@ export class Bot {
       if (this.foe?.knocked) c.fire = c.fire && random() < 0.5;
     } else if (player.weapon.item && player.weapon.ammo < player.weapon.spec.magazine * 0.5 && player.weapon.spare > 0) c.reload = true;
 
+    if (this.hide > match.time || this.box) { x = z = 0; c.crouch = !!(this.hide > match.time) && this.skill > 0.3; if (player.weapon.item && player.weapon.ammo < player.weapon.spec.magazine && player.weapon.spare > 0) c.reload = true; }
     const l = Math.hypot(x, z);
     if (l > 0.05) { const m = Math.min(1, l); x /= l; z /= l; const s = Math.sin(c.yaw), k = Math.cos(c.yaw); c.moveZ = (x * s + z * k) * m; c.moveX = (z * s - x * k) * m; }
-    c.sprint = !fighting && !healing && far > 6;
+    c.sprint = (!fighting || this.goalKind === 'cover') && !healing && far > (this.goalKind === 'cover' ? 1.5 : 6);
     this.hop -= dt;
     this.stuck = l > 0.3 && player.flatSpeed < 0.7 ? this.stuck + dt : Math.max(0, this.stuck - dt);
     if (this.stuck > 0.7) { this.hop = 0.25; this.stuck = 0; this.think = Math.min(this.think, 0.15); this.side = -this.side; if (this.goal?.extra?.id) { this.fails = (this.fails ?? 0) + 1; if (this.fails > 3) { this.skip.add(this.goal.extra.id); this.fails = 0; } } }

@@ -10,7 +10,7 @@ const rad = THREE.MathUtils.degToRad;
 export class FollowCamera {
   constructor(world, aspect) {
     this.world = world;
-    this.camera = new THREE.PerspectiveCamera(config.fieldOfView, aspect, 0.1, 1100);
+    this.camera = new THREE.PerspectiveCamera(config.fieldOfView, aspect, 0.12, 1500);
     this.reach = 90;
     this.yaw = Math.PI;
     this.pitch = -0.12;

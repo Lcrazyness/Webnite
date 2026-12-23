@@ -1,6 +1,6 @@
 {
   "skill": {
-    "reactionSeconds": [0.7, 0.3], "aimErrorDegrees": [6.5, 1.5], "turnRate": [3.2, 9], "leadShare": [0, 0.85], "memorySeconds": [3, 8], "headShare": [0, 0.3], "dodge": [0.35, 1], "patienceToAim": [0.35, 1]
+    "reactionSeconds": [1.15, 0.27], "aimErrorDegrees": [6.5, 1.5], "missPeopleDegrees": [24, 1.3], "turnRate": [3.2, 9], "leadShare": [0, 0.85], "memorySeconds": [3, 8], "headShare": [0, 0.3], "dodge": [0.35, 1], "patienceToAim": [0.35, 1]
   },
   "vary": 0.12,
   "people": {

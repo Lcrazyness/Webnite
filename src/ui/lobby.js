@@ -24,7 +24,6 @@ export const MODES = {
   duos: { name: 'Duos', text: 'You and a bot teammate against 98', art: ['#1D7A5C', '#4FD18B', '#EFFFA8'], group: 'Battle royale' },
   trios: { name: 'Trios', text: 'You and two bot teammates against 97', art: ['#8A3FC0', '#D877E8', '#FFD6F2'], group: 'Battle royale' },
   squads: { name: 'Squads', text: 'You and three bot teammates against 96', art: ['#C2452E', '#FF9A4D', '#FFE9A8'], group: 'Battle royale' },
-  zero: { name: 'Zero Build', text: 'Solo with no building', art: ['#23507A', '#6FA7C9', '#F4F1DE'], group: 'Battle royale' },
   ranked: { name: 'Ranked Solo', text: 'Tougher bots, and your rank at stake', art: ['#6A3A12', '#E8A93A', '#FFF1B8'], group: 'Battle royale' },
   casual: { name: 'Duel', text: 'One bot, best of three rounds', art: ['#14566B', '#3FB6C9', '#FFE1A6'], group: 'Harbor' },
   rankedDuel: { name: 'Ranked duel', text: 'One bot, with your rank at stake', art: ['#5A2A6B', '#C36AC9', '#FFD9A6'], group: 'Harbor' },
@@ -33,7 +32,7 @@ export const MODES = {
 const TABS = { play: 'Play', shop: 'Shop', locker: 'Locker', pass: 'Passes', quests: 'Quests', career: 'Career', settings: 'Settings' };
 const PAGES = { play: playPage, locker: lockerPage, shop: shopPage, pass: passPage, quests: questsPage, career: careerPage, settings: settingsPage };
 const NEWS = [
-  { title: 'Dusk on the boardwalk', text: 'A new lobby, buggies, boats and reboot towers.', go: null, art: ['#2B63D9', '#51B7FF', '#FFE58A'] },
+  { title: 'A bigger island', text: 'Ten new places, new buggies and haulers, and a No build switch for every mode.', go: null, art: ['#2B63D9', '#51B7FF', '#FFE58A'] },
   { title: 'Season 1: High Tide', text: '25 tiers of outfits, gliders and emotes, with a free track.', go: 'pass', art: ['#1C0B3F', '#6A2BC2', '#E08AFF'] },
   { title: 'Fresh stock every day', text: 'Spend the Cogs you earn. No real money anywhere.', go: 'shop', art: ['#5A1B3C', '#E8653A', '#FFD27A'] },
 ];
@@ -101,7 +100,7 @@ export class Lobby {
     }, 70);
   }
   cancel() { if (!this.finding) return; clearInterval(this.finding.timer); this.finding = null; if (!this.root.hidden) this.draw(); }
-  options() { const m = settings.mode; return royale.modes[m] ? { kind: 'royale', mode: m } : { kind: m === 'explore' ? 'explore' : 'duel', ranked: m === 'rankedDuel' }; }
+  options() { const m = settings.mode; return royale.modes[m] ? { kind: 'royale', mode: m, noBuild: settings.noBuild } : { kind: m === 'explore' ? 'explore' : 'duel', ranked: m === 'rankedDuel' }; }
 
   /** Escape, the B button, bumpers and Start. */
   act(what) {
@@ -135,8 +134,9 @@ function playPage(ui) {
   return h('div.page.home', h('div.tags', tags),
     h('div.side', newsCard(ui)),
     h('div.launch', lobby.finding ? h('div.finding', h('b', 'Filling the island'), h('span', { id: 'found', role: 'status' }, `${lobby.finding.n} of 100`), h('small', 'You and 99 bots'), h('button.btn', { id: 'cancel', onclick: () => lobby.cancel() }, 'Cancel'))
-      : [h('h1', settings.mode === 'zero' ? 'Battle royale zero build' : settings.mode === 'ranked' ? 'Battle royale ranked' : m.group), h('p.skill', ranked ? `${rank.name} ${rank.within}/${rank.size}. ` : '', `Bots: ${skill}`), extra,
+      : [h('h1', settings.mode === 'ranked' ? 'Battle royale ranked' : m.group), h('p.skill', ranked ? `${rank.name} ${rank.within}/${rank.size}. ` : '', `Bots: ${skill}`), extra,
         h('button.modecard', { id: 'mode', title: m.text, onclick: () => { choosing = true; ui.refresh(); lobby.body.querySelector('.mode.on')?.focus(); } }, icon('sliders'), h('b', m.name)),
+        rules ? h('button.switch', { id: 'no-build', role: 'switch', 'data-action': 'no-build', 'aria-checked': String(settings.noBuild), title: 'Turn building off for everyone, in any battle royale mode', onclick: () => set('noBuild', !settings.noBuild) }, h('b', 'No build'), h('i')) : null,
         h('button.playbtn', { id: 'play', 'data-first': true, onclick: () => lobby.find() }, 'Play')]),
     h('button.lvl', { 'aria-label': `Level ${p.level}. Open career`, style: { '--k': `${(p.xp / needed(p.level)) * 360}deg` }, onclick: () => ui.go('career') }, h('span', h('small', 'LVL'), h('b', String(p.level)))),
     h('div.hints', h('button', { onclick: () => ask({ title: 'Playing with friends', text: 'WEBNITE runs fully on your computer, so everyone you meet is a bot. Playing with real people needs a game server that is not running yet.', yes: 'OK', no: null }) }, icon('person'), 'Friends'), h('button', { onclick: () => ui.scene.dance() }, icon('bolt'), 'Emote'), h('button', { onclick: () => ui.go('quests') }, icon('star'), 'Quests')));

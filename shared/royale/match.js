@@ -11,7 +11,7 @@ import { eyeHeight, Weapon } from '../rules/weapon.js';
 import { angleTo } from '../sim/math.js';
 import { createRandom } from '../sim/random.js';
 import { Simulation, STEP } from '../sim/simulation.js';
-import { addIsland, createIsland, PIER } from '../world/island/island.js';
+import { addIsland, createIsland, PIER, SIZE } from '../world/island/island.js';
 import { Vehicles } from './vehicles.js';
 import { Pace } from './pace.js';
 
@@ -19,8 +19,8 @@ const { tool } = guns;
 
 export class Match {
   /** @param {{mode?: string, seed?: number, players?: number}} options */
-  constructor({ mode = 'solo', seed = 1, players = royale.players } = {}) {
-    this.mode = royale.modes[mode]; this.modeId = mode; this.seed = seed;
+  constructor({ mode = 'solo', seed = 1, players = royale.players, noBuild = false } = {}) {
+    this.mode = noBuild ? { ...royale.modes[mode], build: false } : royale.modes[mode]; this.modeId = mode; this.seed = seed;
     this.random = createRandom(seed);
     this.island = createIsland();
     this.sim = new Simulation(this.island, seed);
@@ -336,8 +336,8 @@ export class Match {
   shipAt(t) { const s = this.ship, d = t * royale.drop.speed - s.length / 2; return { x: s.x + s.dx * d, y: royale.drop.height, z: s.z + s.dz * d, yaw: Math.atan2(s.dx, s.dz) }; }
 
   #depart() {
-    const a = this.random() * Math.PI * 2, side = (this.random() - 0.5) * 150;
-    this.ship = { dx: Math.sin(a), dz: Math.cos(a), x: Math.cos(a) * side, z: -Math.sin(a) * side, length: 660, time: 0, seconds: 660 / royale.drop.speed };
+    const a = this.random() * Math.PI * 2, side = (this.random() - 0.5) * 260, length = SIZE + 40;
+    this.ship = { dx: Math.sin(a), dz: Math.cos(a), x: Math.cos(a) * side, z: -Math.sin(a) * side, length, time: 0, seconds: length / royale.drop.speed };
     this.phase = 'fly'; this.time = 0;
     for (const p of this.living) { p.aboard = true; p.safe = false; p.refresh(); p.body.collider.setEnabled(false); p.velocity.x = p.velocity.z = 0; }
     this.storm.start();
@@ -372,6 +372,13 @@ export class Match {
     this.events.emit('supplyComing', { crate });
   }
 
+  /** Everyone still in gets one Shield Tonic. Drinking it is up to them. */
+  #gift() {
+    this.gifted = true;
+    for (const p of this.living) { const item = { kind: 'heal', type: 'shield', count: 1 }; if (p.inventory.fits(item)) p.inventory.add(item); else this.#scatter(item, p.position, p.lookYaw, 0.8); }
+    this.events.emit('potionsGiven', {});
+  }
+
   /** One simulation step. */
   step() {
     const dt = STEP;
@@ -387,6 +394,7 @@ export class Match {
     this.#rockets(dt);
     this.building.step(dt);
     this.#supply();
+    if (!this.gifted && this.phase !== 'wait' && this.time >= royale.potionSeconds) this.#gift();
     for (const c of this.supplies) if (c.falling) { c.y -= 7 * dt; if (c.y <= c.floor) { c.y = c.floor; c.falling = false; c.open = false; this.events.emit('supplyLanded', { crate: c }); } }
     if (this.sim.ticks % 30 === 0 && this.phase !== 'wait') for (const p of [...this.living]) if (!p.aboard && this.storm.beyond(p.position) > 0) { p.inStorm = true; p.hurt(this.storm.damage * 0.5, { pierce: true, how: 'storm' }); } else p.inStorm = false;
   }

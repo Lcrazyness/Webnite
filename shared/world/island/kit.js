@@ -96,8 +96,7 @@ export class Kit {
   container(x, z, color, y = 0, turned = false) { this.begin('metal', 500, 'container').part('box', turned ? [2.5, 2.6, 6.4] : [6.4, 2.6, 2.5], x, y, z, color).part('box', turned ? [2.62, 0.2, 6.5] : [6.5, 0.2, 2.62], x, y + 2.42, z, '#33424D', { solid: false }); }
 
   cart(x, z, color, yaw = 0) {
-    this.begin('metal', 260, 'cart').part('box', [1.9, 0.8, 4.1], x, 0.45, z, color, { yaw }).part('box', [1.65, 0.62, 2], x, 1.25, z, '#CFE8F2', { yaw }).part('box', [1.7, 0.12, 2.1], x, 1.85, z, color, { yaw });
-    for (const [a, b] of [[0.85, 1.3], [-0.85, 1.3], [0.85, -1.3], [-0.85, -1.3]]) { const s = Math.sin(yaw), c = Math.cos(yaw); this.part('box', [0.32, 0.72, 0.72], x + a * c + b * s, 0.02, z - a * s + b * c, '#22282E', { yaw, solid: false }); }
+    this.begin('metal', 260, 'cart').part('sedan', [1.9, 1.62, 4.2], x, 0.02, z, color, { yaw });
   }
 
   lamp(x, z) { this.begin('metal', 80, 'lamp').part('box', [0.16, 4.2, 0.16], x, 0, z, '#33424D').part('box', [0.55, 0.6, 0.55], x, 4.1, z, '#FFD873', { solid: false }).part('box', [0.7, 0.12, 0.7], x, 4.7, z, '#33424D', { solid: false }); }

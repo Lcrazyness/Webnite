@@ -75,6 +75,7 @@ export function hearMatch(mode) {
   events.on('chestOpened', ({ player: p, chest }) => { play('chest', { at: chest }); trails.ring(chest.x, chest.y + 0.7, chest.z, 16, 1.1, { color: '#FFD35A', size: 0.09, life: 0.8, tall: 1.5, vy: 2.4 }); if (p === player) hud.say(chest.kind === 'supply' ? 'Supply drop opened' : chest.kind === 'ammo' ? 'Ammo box opened' : 'Chest opened'); });
   events.on('useStarted', ({ player: p }) => play('drink', { ...near(p), far: 20 }));
   mine('useRefused', ({ item }) => { const h = items.heals[item.type]; hud.say(h.shield && !h.health ? `Shield is already at ${player.health.armor >= 100 ? 'full' : h.shieldTo} or more` : 'You do not need that now'); play('refuse', { gap: 0.4 }); });
+  events.on('potionsGiven', () => { if (!player.out) { play('pickup'); hud.say('Everyone got a Shield Tonic. Drink it or save it'); } });
   mine('used', ({ type }) => { mode.tally.healed++; play('healed'); hud.say(`Used ${items.heals[type].name}`); });
 
   events.on('swung', ({ player: p }) => play('swing', { ...near(p), far: 18 }));

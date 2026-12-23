@@ -39,7 +39,7 @@ class App {
     const island = createIsland();
     progress(0.7); await breathe();
     this.view = new IslandView(island);
-    this.sea = new Water(island.water, { size: 1500, z: 0, bright: true });
+    this.sea = new Water(island.water, { size: 2600, z: 0, bright: true });
     this.stage.scene.add(this.view.group, this.sea.group);
     progress(0.85); await breathe();
     this.lobbyScene = new LobbyScene(this, this.view, this.sea);

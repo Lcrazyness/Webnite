@@ -1,11 +1,13 @@
 // Everything in a match that is not the island or a person near you: builds, loot, chests, the airship, storm, rockets and distant players.
 import * as THREE from 'three';
 import items from '../../config/items.json' with { type: 'json' };
+import royale from '../../config/royale.json' with { type: 'json' };
 import guns from '../../config/weapons.json' with { type: 'json' };
 import { describe } from '../../shared/rules/inventory.js';
 import { PIECES, shapes } from '../../shared/rules/building.js';
-import { gearMaterial, shapeOf } from './gear.js';
+import { gearMaterial, inkMaterial, shapeOf } from './gear.js';
 import { toonMaterial } from './toon.js';
+import { WHEELS } from './vehicles.js';
 
 const m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(0, 0, 0, 'YXZ'), v = new THREE.Vector3(), s = new THREE.Vector3(), c = new THREE.Color();
 const MOST = 700;
@@ -49,6 +51,15 @@ export class Field {
     this.version = -1;
   }
 
+  /** Give the graphics memory back. Shapes shared with other matches stay. */
+  dispose() {
+    this.group.removeFromParent();
+    this.group.traverse((o) => { if (o.isInstancedMesh) o.dispose(); });
+    for (const [mesh] of Object.values(this.builds)) { mesh.material.map.dispose(); mesh.material.dispose(); }
+    for (const o of [this.rings, this.beams, this.storm, this.weak, this.pin]) { o.geometry.dispose(); o.material.dispose(); }
+    this.ghostMaterial.dispose(); this.builds.wood[0].geometry.dispose(); this.builds.wood[1].geometry.dispose();
+  }
+
   #pool(set, name, most = 60) {
     const key = `${set}.${name}`;
     if (!this.pools.has(key)) { const mesh = new THREE.InstancedMesh(shapeOf(set, name), gearMaterial(), most); mesh.frustumCulled = false; mesh.count = 0; mesh.castShadow = set === 'prop'; mesh.setColorAt(0, c.set('#fff')); this.group.add(mesh); this.pools.set(key, mesh); }
@@ -83,9 +94,26 @@ export class Field {
     for (const pair of Object.values(this.builds)) for (const mesh of pair) { mesh.instanceMatrix.needsUpdate = true; mesh.instanceColor.needsUpdate = true; }
   }
 
-  #drawVehicles(all, dt) {
-    this.rides ??= all.map((v, i) => { const mesh = new THREE.Mesh(shapeOf('vehicle', v.kind, PAINT[i % PAINT.length]), gearMaterial()); mesh.castShadow = true; mesh.rotation.order = 'YXZ'; mesh.position.set(v.x, v.y, v.z); this.group.add(mesh); return mesh; });
-    all.forEach((v, i) => { const mesh = this.rides[i]; mesh.visible = !v.broken; if (v.broken) return; const k = Math.min(1, dt * 30); mesh.position.set(mesh.position.x + (v.x - mesh.position.x) * k, mesh.position.y + (v.y - mesh.position.y) * k, mesh.position.z + (v.z - mesh.position.z) * k); mesh.rotation.set(v.pitch, v.yaw, v.roll); });
+  /** Bodies, and wheels that roll and steer. Drawn part way between two steps, exactly like the people inside. */
+  #drawVehicles(all, dt, eye, alpha) {
+    this.rides ??= all.map((v, i) => {
+      const paint = PAINT[i % PAINT.length], g = new THREE.Group(), body = new THREE.Mesh(shapeOf('vehicle', v.kind, paint), gearMaterial()), ink = new THREE.Mesh(body.geometry, inkMaterial()), wheels = [];
+      body.castShadow = true; g.add(body, ink); g.rotation.order = 'YXZ';
+      for (const [x, z] of WHEELS[v.kind]?.at ?? []) { const w = new THREE.Mesh(shapeOf('vehicle', `${v.kind}Wheel`, paint), gearMaterial()); w.position.set(x, WHEELS[v.kind].r, z); w.rotation.order = 'YXZ'; w.castShadow = true; g.add(w); wheels.push(w); }
+      this.group.add(g);
+      return { g, ink, wheels, roll: 0, steer: 0 };
+    });
+    all.forEach((v, i) => {
+      const r = this.rides[i], { g } = r, far = Math.hypot(v.x - eye.x, v.z - eye.z);
+      g.visible = !v.broken && far < 380;
+      if (!g.visible) return;
+      const o = v.last ?? v, mix = (k) => o[k] + (v[k] - o[k]) * alpha;
+      g.position.set(mix('x'), mix('y'), mix('z')); g.rotation.set(mix('pitch'), mix('yaw'), mix('roll'));
+      r.ink.visible = far < 45;
+      if (!r.wheels.length || far > 120) return;
+      r.roll += (v.speed * dt) / WHEELS[v.kind].r; r.steer += ((v.steer ?? 0) * -0.5 - r.steer) * Math.min(1, dt * 10);
+      r.wheels.forEach((w, n) => w.rotation.set(r.roll, n < 2 ? r.steer : 0, 0));
+    });
   }
 
   /** The see-through piece you are about to place. */
@@ -98,7 +126,7 @@ export class Field {
   }
 
   /** @param {object} o match, viewer position, and the players drawn as real models */
-  update(dt, { match, eye, detailed, camera }) {
+  update(dt, { match, eye, detailed, camera, alpha = 1 }) {
     this.time += dt; this.sort -= dt;
     this.#drawBuilds(match.building);
     if (this.sort <= 0 || match.ground.version !== this.groundVersion) { this.sort = 0.3; this.groundVersion = match.ground.version; this.near = [...match.ground.near(eye.x, eye.z, 75)].slice(0, 250); }
@@ -136,12 +164,12 @@ export class Field {
     for (const t of match.towers) { this.#put(this.#pool('prop', 'tower', 12), t.x, t.y, t.z, 0); if (!(t.cool > match.time)) this.#put(this.beams, t.x, t.y, t.z, 0, s.set(4, 12, 4), 0, '#7FE0F2'); }
     for (const k of match.cards) { this.#put(this.#pool('prop', 'card', 12), k.x, k.y + 0.3, k.z, this.time * 1.6, 1.2); this.#put(this.beams, k.x, k.y, k.z, 0, s.set(2, 5, 2), 0, '#FFD23C'); }
     for (const mesh of [this.pools.get('prop.tower'), this.pools.get('prop.card'), this.beams]) if (mesh) { mesh.visible = mesh.count > 0; mesh.instanceMatrix.needsUpdate = true; if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true; }
-    this.#drawVehicles(match.vehicles.all, dt);
+    this.#drawVehicles(match.vehicles.all, dt, eye, alpha);
     const flying = match.ship && !match.ship.gone;
     this.ship.visible = !!flying;
     if (flying) { const at = match.shipAt(match.ship.time); this.ship.position.set(at.x, at.y, at.z); this.ship.rotation.y = at.yaw; }
     const { storm } = match;
-    this.storm.visible = match.phase !== 'wait' && storm.radius < 334.9;
+    this.storm.visible = match.phase !== 'wait' && storm.radius < royale.storm.first - 0.1;
     this.storm.position.set(storm.x, 0, storm.z); this.storm.scale.set(Math.max(0.05, storm.radius), 1, Math.max(0.05, storm.radius));
     this.storm.material.uniforms.uTime.value = this.time; this.storm.material.uniforms.uRadius.value = storm.radius;
     this.weak.quaternion.copy(camera.quaternion);

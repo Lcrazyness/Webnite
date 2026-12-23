@@ -14,7 +14,7 @@ export const KEYS = {
 export const ACTIONS = Object.assign({}, ...Object.values(KEYS));
 
 const DEFAULTS = {
-  start: 'harbor', mode: 'solo', foe: 'any', bestSwing: 0, bestDive: 0, fieldOfView: 80, sensitivity: 1, aimSensitivity: 0.7, scopeSensitivity: 0.45, invertLook: false,
+  start: 'harbor', mode: 'solo', noBuild: false, foe: 'any', bestSwing: 0, bestDive: 0, fieldOfView: 80, sensitivity: 1, aimSensitivity: 0.7, scopeSensitivity: 0.45, invertLook: false,
   toggleCrouch: false, toggleAim: false, toggleSprint: false, cameraShake: 1, resolution: 1, shadows: 2, showFps: false, hudScale: 1, damageNumbers: true, autoPickup: false,
   master: 0.8, effects: 0.9, music: 0.45, interface: 0.7, keys: {},
 };
@@ -25,6 +25,7 @@ function write(key, value) { try { localStorage.setItem(key, JSON.stringify(valu
 function clean(saved) {
   const out = structuredClone(DEFAULTS);
   for (const k in DEFAULTS) if (k !== 'keys' && typeof saved[k] === typeof DEFAULTS[k] && !Number.isNaN(saved[k])) out[k] = saved[k];
+  if (out.mode === 'zero') { out.mode = 'solo'; out.noBuild = true; } // Zero Build used to be its own mode.
   if (saved.keys && typeof saved.keys === 'object') for (const a in saved.keys) if (ACTIONS[a] && typeof saved.keys[a] === 'string') out.keys[a] = saved.keys[a];
   return out;
 }

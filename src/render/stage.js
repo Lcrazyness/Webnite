@@ -89,7 +89,7 @@ export class Stage {
 }
 
 function sky() {
-  const dome = new THREE.Mesh(new THREE.SphereGeometry(800, 32, 16), new THREE.ShaderMaterial({
+  const dome = new THREE.Mesh(new THREE.SphereGeometry(1300, 32, 16), new THREE.ShaderMaterial({
     side: THREE.BackSide, depthWrite: false, fog: false,
     uniforms: { soft: { value: 0 }, low: { value: new THREE.Color('#9DB3B8') }, mid: { value: new THREE.Color('#7E9FA8') }, high: { value: new THREE.Color('#4F7A86') } },
     vertexShader: 'varying vec3 at; void main() { at = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
