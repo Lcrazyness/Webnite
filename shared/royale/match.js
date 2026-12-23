@@ -12,6 +12,7 @@ import { angleTo } from '../sim/math.js';
 import { createRandom } from '../sim/random.js';
 import { Simulation, STEP } from '../sim/simulation.js';
 import { addIsland, createIsland, PIER, SIZE } from '../world/island/island.js';
+import { Cover } from '../world/island/cover.js';
 import { Vehicles } from './vehicles.js';
 import { Pace } from './pace.js';
 
@@ -27,6 +28,7 @@ export class Match {
     this.events = this.sim.events;
     this.owners = new Map();
     this.things = addIsland(this.sim.world, this.island, this.owners);
+    this.cover = new Cover(this.island, this.things);
     this.nav = this.island.nav; this.nav.reset();
     this.building = new Building({ world: this.sim.world, terrain: this.island.terrain, events: this.events, owners: this.owners, nav: this.nav });
     this.ground = new Ground(this.events);
@@ -65,6 +67,7 @@ export class Match {
     p.health = new Health({ armorMost: royale.shield, armorStart: 0 });
     p.inventory = new Inventory();
     p.weapon = new Weapon(this.sim.world, this.sim.random, null, p.inventory.ammo);
+    p.weapon.cover = this.cover;
     p.name = name;
     p.team = Math.floor(n / this.mode.team);
     p.canGrapple = false;
@@ -87,7 +90,8 @@ export class Match {
     });
     events.on('rocketFired', ({ player, spec, dir }) => {
       const p = player.position, y = p.y + eyeHeight(player);
-      this.rockets.push({ player, spec, x: p.x + dir.x * 0.8, y: y + dir.y * 0.8, z: p.z + dir.z * 0.8, dx: dir.x, dy: dir.y, dz: dir.z, life: 5 });
+      const wall = player.weapon.trace(player, dir, 0.8), out = wall ? Math.max(0, wall.timeOfImpact - 0.05) : 0.8; // Never start on the far side of a wall.
+      this.rockets.push({ player, spec, x: p.x + dir.x * out, y: y + dir.y * out, z: p.z + dir.z * out, dx: dir.x, dy: dir.y, dz: dir.z, life: 5 });
     });
     events.on('playerHurt', ({ player, from, taken, head }) => {
       this.stopUsing(player);
@@ -107,7 +111,7 @@ export class Match {
     player.score.seconds = this.time;
     const p = player.position, spill = player.inventory.spill();
     player.weapon.equip(null);
-    spill.forEach((item, i) => { const a = (i / spill.length) * Math.PI * 2; this.#scatter(item, p, a, 1.1); });
+    spill.forEach((item, i) => { const a = (i / spill.length) * Math.PI * 2; this.#scatter(item, p, a, 1.1).until = this.time + royale.loot.deathSeconds; });
     this.events.emit('eliminated', { player, by, how: how || 'fell', distance, head, left: this.living.length });
     // Teammates still knocked go too when nobody is left standing.
     const mates = this.living.filter((o) => o.team === player.team);
@@ -153,7 +157,7 @@ export class Match {
     const { taken, left, slot } = p.inventory.add(drop.item);
     if (!taken) return false;
     this.ground.take(drop);
-    if (left) this.ground.drop(left, drop.x, drop.y, drop.z);
+    if (left) this.ground.drop(left, drop.x, drop.y, drop.z).until = drop.until;
     this.#refresh(p);
     this.events.emit('pickedUp', { player: p, item: drop.item, slot });
     return true;
@@ -191,7 +195,8 @@ export class Match {
       o.refresh();
       o.lastHitBy = o.knockedBy = null;
       o.skydive([tower.x + (this.random() - 0.5) * 6, tower.y + 58, tower.z + (this.random() - 0.5) * 6], this.random() * 6, 0, 0);
-      o.inventory.add({ kind: 'gun', type: 'pistol', rarity: 1, ammo: 16 }); o.inventory.add({ kind: 'ammo', type: 'light', count: 48 });
+      // Bots come back with empty hands and have to find a weapon, as on the first drop.
+      if (!o.brain) { o.inventory.add({ kind: 'gun', type: 'pistol', rarity: 1, ammo: 16 }); o.inventory.add({ kind: 'ammo', type: 'light', count: 48 }); }
       if (o.brain) { o.brain.target = { x: tower.x, z: tower.z }; o.brain.known = o.brain.foe = null; }
       this.living.push(o);
       this.events.emit('relaunched', { player: o, by: p });
@@ -272,7 +277,7 @@ export class Match {
   #strike(p, cmd) {
     const dir = Weapon.direction(p, cmd.shootAt), hit = p.weapon.trace(p, dir, tool.reach);
     if (!hit) return;
-    const o = p.weapon.ray.origin, t = hit.timeOfImpact, at = { x: o.x + dir.x * t, y: o.y + dir.y * t, z: o.z + dir.z * t }, owner = p.others(hit.collider.handle);
+    const o = p.weapon.ray.origin, t = hit.timeOfImpact, at = { x: o.x + dir.x * t, y: o.y + dir.y * t, z: o.z + dir.z * t }, owner = hit.owner ?? p.others(hit.collider.handle);
     if (owner?.health) { if (owner.team !== p.team) owner.hurt(tool.damage, { from: p, how: 'pickaxe' }); this.events.emit('struck', { player: p, at, normal: hit.normal, what: 'player' }); return; }
     // Every few hits a bright spot appears; hitting it does double.
     let weak = false;
@@ -320,7 +325,7 @@ export class Match {
     this.rockets = this.rockets.filter((k) => {
       const d = k.spec.projectile.speed * dt, ray = k.player.weapon.ray;
       ray.origin = k; ray.dir = { x: k.dx, y: k.dy, z: k.dz };
-      const hit = this.sim.world.castRay(ray, d + 0.1, true, undefined, undefined, k.player.body.collider);
+      const solid = this.sim.world.castRay(ray, d + 0.1, true, undefined, undefined, k.player.body.collider), hit = this.cover.ray(ray.origin, ray.dir, solid ? solid.timeOfImpact : d + 0.1) ?? solid;
       const go = hit ? hit.timeOfImpact : d;
       k.x += k.dx * go; k.y += k.dy * go; k.z += k.dz * go; k.dy -= 0.06 * dt; k.life -= dt;
       if (!hit && k.life > 0) return true;
@@ -393,6 +398,7 @@ export class Match {
     if (this.cards.length) this.cards = this.cards.filter((c) => c.until > this.time && this.living.some((p) => p.team === c.team));
     this.#rockets(dt);
     this.building.step(dt);
+    if (this.sim.ticks % 15 === 0) this.ground.expire(this.time);
     this.#supply();
     if (!this.gifted && this.phase !== 'wait' && this.time >= royale.potionSeconds) this.#gift();
     for (const c of this.supplies) if (c.falling) { c.y -= 7 * dt; if (c.y <= c.floor) { c.y = c.floor; c.falling = false; c.open = false; this.events.emit('supplyLanded', { crate: c }); } }

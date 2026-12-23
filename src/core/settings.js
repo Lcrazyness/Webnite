@@ -1,4 +1,5 @@
 // Player settings and the one save file, kept in the browser when storage is allowed.
+import { cleanDuel, freshDuel } from '../../shared/rules/customDuel.js';
 import { cleanProfile } from '../../shared/rules/profile.js';
 import { handheld } from './device.js';
 
@@ -15,10 +16,10 @@ export const KEYS = {
 export const ACTIONS = Object.assign({}, ...Object.values(KEYS));
 
 const DEFAULTS = {
-  start: 'harbor', mode: 'solo', noBuild: false, foe: 'any', bestSwing: 0, bestDive: 0, fieldOfView: 80, sensitivity: 1, aimSensitivity: 0.7, scopeSensitivity: 0.45, invertLook: false,
+  start: 'harbor', mode: 'solo', noBuild: false, foe: 'any', duel: freshDuel(), bestSwing: 0, bestDive: 0, fieldOfView: 80, sensitivity: 1, aimSensitivity: 0.7, scopeSensitivity: 0.45, invertLook: false,
   toggleCrouch: false, toggleAim: false, toggleSprint: false, cameraShake: 1, resolution: 1, shadows: handheld ? 1 : 2, showFps: false, hudScale: 1, damageNumbers: true, autoPickup: handheld,
   // Phones start light and may lower their own resolution. Everything can be changed.
-  detail: handheld ? 1 : 2, lowDetail: false, autoResolution: handheld, touchLook: 1, touchSize: 1, aimHelp: true, autoFire: false,
+  detail: handheld ? 1 : 2, lowDetail: false, highDetail: false, culling: true, autoResolution: handheld, touchLook: 1, touchSize: 1, aimHelp: true, autoFire: false,
   master: 0.8, effects: 0.9, music: 0.45, interface: 0.7, keys: {},
 };
 
@@ -28,6 +29,7 @@ function write(key, value) { try { localStorage.setItem(key, JSON.stringify(valu
 function clean(saved) {
   const out = structuredClone(DEFAULTS);
   for (const k in DEFAULTS) if (k !== 'keys' && typeof saved[k] === typeof DEFAULTS[k] && !Number.isNaN(saved[k])) out[k] = saved[k];
+  out.duel = cleanDuel(saved.duel);
   if (out.mode === 'zero') { out.mode = 'solo'; out.noBuild = true; } // Zero Build used to be its own mode.
   if (saved.keys && typeof saved.keys === 'object') for (const a in saved.keys) if (ACTIONS[a] && typeof saved.keys[a] === 'string') out.keys[a] = saved.keys[a];
   return out;
@@ -48,7 +50,7 @@ export function bind(action, code) {
   settings.keys[action] = code;
   saveSettings();
 }
-export function resetSettings() { Object.assign(settings, structuredClone(DEFAULTS), { bestSwing: settings.bestSwing, bestDive: settings.bestDive }); saveSettings(); }
+export function resetSettings() { Object.assign(settings, structuredClone(DEFAULTS), { bestSwing: settings.bestSwing, bestDive: settings.bestDive, duel: settings.duel }); saveSettings(); }
 
 /** The save file. Progress from before the battle royale moves in once. */
 export function readProfile() { const saved = read(PROFILE); if (!saved.version) saved.progress = read(OLD); return cleanProfile(saved); }

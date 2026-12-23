@@ -1,5 +1,30 @@
 # Changelog
 
+## 0.9.0 (2026-12-23): More island, sharper bots, your own duel teams
+
+### Added
+- 22 new places, 40 more lone houses and 120 small finds on an island two thirds larger, now 56 places on 2.9 square kilometres. There is a blossom region too. More vehicles to cross it.
+- Custom duels: build both teams, up to 24 a side, and choose every bot's character, skill and weapon. You also set the rounds and their length.
+- High detail mode in Settings: smooth light, surfaces with relief and shine, a real sky, waves with reflections, shading in corners, glow and finer shadows.
+- Culling in Settings, on from the start: scenery behind hills and small things far away are skipped, and distant trees are simpler. Players are never hidden.
+- A crosshair for each kind of gun.
+- An icon for each game mode.
+- Damage numbers in duels.
+- A career page for every mode: totals, headshots, wins, accuracy and recent matches, sorted as you like.
+- Loot from fallen players shows the time it has left and goes after two minutes.
+
+### Changed
+- Bots follow a list of priorities: an enemy close by, a teammate who is down, loot at their feet, the storm, then everything else. They look around, use their pickaxe when they have no gun, and leave loot that lies in the storm.
+- Bot teammates hand over spare guns, ammo and heals, and aim better.
+- Stairs stand in a back corner of each house, away from the doors, with treads and a rail. Houses have a second room, furniture, porches, chimneys and corner posts.
+- Snow lies on roofs, trees and rocks in the cold region, with icicles, drifts and new snowmen.
+- Scoped snipers hit exactly where the sight points.
+
+### Fixed
+- Bullets no longer pass through rocks, leaves and trim that you can see.
+- Each game step spent most of its time in the physics engine looking for soft bodies, which this game does not have. Steps now take about a sixth of the time.
+
+
 ## 0.8.0 (2026-12-23): Low detail mode
 
 ### Added

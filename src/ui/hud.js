@@ -1,10 +1,13 @@
 // In-match readouts and the F3 debug panel.
+import * as THREE from 'three';
 import { device } from '../core/device.js';
+import { SALVAGERS } from '../render/salvager.js';
 import combat from '../../config/combat.json' with { type: 'json' };
 import movement from '../../config/movement.json' with { type: 'json' };
 import { angleTo } from '../../shared/sim/math.js';
 import { Weapon } from '../../shared/rules/weapon.js';
 
+const v = new THREE.Vector3();
 const $ = (id) => document.getElementById(id);
 const BREATH = movement.swim.breathSeconds, RAD = Math.PI / 180;
 const NAMES = { ground: '', air: 'in the air', slide: 'sliding', mantle: 'climbing', swing: 'swinging', down: 'knocked out' };
@@ -13,7 +16,26 @@ export class Hud {
   constructor() {
     this.debugOn = false;
     this.note = this.clock = this.bannerTime = 0;
-    this.arrows = [];
+    this.arrows = []; this.numbers = []; this.time = 0; this.tags = [];
+  }
+
+  /** Damage dealt, floating off whoever took it. Quick hits add up. Yellow for the head, blue while armor holds. */
+  number(p, amount, head, armor) {
+    let n = this.numbers.find((x) => x.p === p && this.time - x.at < 0.7);
+    if (!n) { n = { p, sum: 0, el: document.createElement('span') }; $('floats').append(n.el); this.numbers.push(n); }
+    n.sum += amount; Object.assign(n, { at: this.time, x: p.position.x, y: p.position.y + p.body.height + 0.25, z: p.position.z });
+    n.el.textContent = Math.round(n.sum); n.el.className = `dmg${head ? ' head' : armor ? ' blue' : ''}`;
+    n.el.getAnimations().forEach((a) => a.cancel()); n.el.animate([{ scale: 1.5 }, { scale: 1 }], 140);
+  }
+
+  #screen(x, y, z, camera) { v.set(x, y, z).project(camera); return v.z > 1 ? null : [(v.x * 0.5 + 0.5) * innerWidth, (-v.y * 0.5 + 0.5) * innerHeight]; }
+
+  /** Numbers, and names over your teammates. */
+  #world({ camera, mates = [] }) {
+    if (!camera) return;
+    this.numbers = this.numbers.filter((n) => { const age = this.time - n.at, at = this.#screen(n.x, n.y + age * 0.5, n.z, camera); if (age > 1 || !at) { n.el.remove(); return false; } n.el.style.transform = `translate(${at[0]}px,${at[1]}px)`; n.el.style.opacity = Math.min(1, (1 - age) * 2.5); return true; });
+    while (this.tags.length < mates.length) { const el = document.createElement('span'); el.className = 'mate'; $('tags').append(el); this.tags.push(el); }
+    this.tags.forEach((el, i) => { const a = mates[i], at = a?.player.alive && this.#screen(a.drawn.x, a.drawn.y + 2.2, a.drawn.z, camera); el.hidden = !at; if (at) { el.textContent = SALVAGERS[a.who]; el.style.transform = `translate(${at[0]}px,${at[1]}px) translate(-50%,-100%)`; } });
   }
 
   toggleDebug() { this.debugOn = !this.debugOn; $('debug').hidden = !this.debugOn; }
@@ -40,10 +62,11 @@ export class Hud {
     Object.assign(a, { x: from.x, z: from.z, life: 1.2 });
   }
 
-  clear() { this.banner(''); this.say('', 0); for (const a of this.arrows) a.life = 0; }
+  clear() { for (const n of this.numbers) n.el.remove(); this.numbers = []; this.banner(''); this.say('', 0); for (const a of this.arrows) a.life = 0; }
 
   /** Every frame. */
   #quick(dt, player, view) {
+    this.time += dt; this.#world(view);
     if (this.note > 0 && (this.note -= dt) <= 0) $('event').textContent = '';
     if (this.bannerTime > 0 && (this.bannerTime -= dt) <= 0) $('banner').hidden = true;
     for (const a of this.arrows) {
@@ -53,6 +76,7 @@ export class Hud {
     }
     const armed = player.weapon && Weapon.canUse(player);
     $('cross').classList.toggle('none', !armed);
+    if (player.weapon?.spec && $('cross').dataset.kind !== player.weapon.spec.class) $('cross').dataset.kind = player.weapon.spec.class;
     if (armed) $('cross').style.setProperty('--gap', `${(8 + (Math.tan(player.weapon.spreadOf(player) * RAD) / Math.tan((view.fov / 2) * RAD)) * (innerHeight / 2)).toFixed(1)}px`);
   }
 
@@ -72,8 +96,8 @@ export class Hud {
     $('gun').hidden = !weapon;
     if (weapon) {
       $('ammo').textContent = weapon.ammo;
-      $('gun-state').textContent = weapon.reloading ? 'Reloading' : weapon.ammo <= 8 ? 'R to reload' : weapon.spec.name;
-      $('gun').className = weapon.ammo <= 8 ? 'empty' : '';
+      $('gun-state').textContent = weapon.reloading ? 'Reloading' : weapon.ammo <= weapon.spec.magazine * 0.27 ? 'R to reload' : weapon.spec.name;
+      $('gun').className = weapon.ammo <= weapon.spec.magazine * 0.27 ? 'empty' : '';
       $('gun-bar').style.transform = `scaleX(${weapon.reloading ? weapon.reloaded : 0})`;
     }
     $('cross').classList.toggle('blocked', view.blocked);

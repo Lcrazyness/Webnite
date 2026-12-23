@@ -48,7 +48,7 @@ class App {
     const island = createIsland();
     progress(0.7); await breathe();
     this.view = new IslandView(island);
-    this.sea = new Water(island.water, { size: 2600, z: 0, bright: true });
+    this.sea = new Water(island.water, { size: 3400, z: 0, bright: true });
     this.stage.scene.add(this.view.group, this.sea.group);
     progress(0.85); await breathe();
     this.lobbyScene = new LobbyScene(this, this.view, this.sea);
@@ -74,7 +74,7 @@ class App {
     const outdoors = mode !== this.harbor;
     this.view.group.visible = this.sea.group.visible = outdoors;
     this.stage.look(mode.look);
-    this.mode = mode; setInk(!settings.lowDetail || mode === this.lobbyScene);
+    this.mode = mode; setInk(!(settings.lowDetail || settings.highDetail) || mode === this.lobbyScene);
     mode.start(options);
   }
 
@@ -87,7 +87,7 @@ class App {
     this.input.setActive(true); // Asks for the mouse while the click still counts.
     this.lobby.hide(); $('pause').hidden = true;
     music(false);
-    const name = options.kind === 'royale' ? MODES[options.mode].name : options.kind === 'explore' ? 'Free practice' : options.ranked ? 'Ranked duel' : 'Duel';
+    const name = options.kind === 'royale' ? MODES[options.mode].name : options.kind === 'explore' ? 'Free practice' : options.custom ? 'Custom duel' : options.ranked ? 'Ranked duel' : 'Duel';
     const bar = curtain(name, options.kind === 'royale' ? 'Loading the island and 99 bots' : 'Loading the harbor', itemOf(store.profile.equipped.loading).colors);
     bar(0.3); await breathe(); await breathe();
     if (options.kind === 'royale') this.#enter(this.royale, options); else { this.harbor ??= new HarborMode(this); this.#enter(this.harbor, options); }
@@ -139,11 +139,11 @@ class App {
   }
 
   changed() {
-    const { stage } = this, low = settings.lowDetail;
-    stage.scale = settings.resolution * (settings.autoResolution ? this.sharp : 1); stage.most = low ? 1 : 1.5; stage.shadows(low ? 0 : settings.shadows);
-    const far = low ? 0.5 : [0.62, 0.78, 1][settings.detail] ?? 1; stage.distance(far);
-    if (this.view) { this.view.simplify(low); this.view.detail(low ? 0 : settings.detail, far); }
-    setLite(low); setInk(!low || this.mode === this.lobbyScene);
+    const { stage } = this, low = settings.lowDetail, high = settings.highDetail && !low;
+    stage.scale = settings.resolution * (settings.autoResolution ? this.sharp : 1); stage.most = low ? 1 : high ? 2 : 1.5; stage.shadows(low ? 0 : high ? 3 : settings.shadows); stage.real(high);
+    const far = low ? 0.5 : high ? 1 : [0.62, 0.78, 1][settings.detail] ?? 1; stage.distance(far);
+    if (this.view) { this.view.simplify(low, high); this.view.culling = settings.culling; this.view.detail(low ? 0 : high ? 2 : settings.detail, far); }
+    setLite(low, high); setInk(!(low || high) || this.mode === this.lobbyScene);
     document.documentElement.style.setProperty('--hud', settings.hudScale);
     this.resize();
   }

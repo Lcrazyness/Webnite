@@ -8,11 +8,13 @@
 - **Real phones and tablets.** Touch play was tested in Chromium imitating a phone, not on a device. Speed, heat and Safari on iPhone are unknown. iPhones may not allow full screen; adding the page to the home screen avoids the browser bars.
 - **Firefox, Edge and Safari.** Only Chromium was tested.
 
+- **High detail mode on real hardware.** It was checked in pictures drawn by software, so its speed is unknown. It is off unless you turn it on.
+
 ## Short of the plan
 - Characters have 8,850 to 9,536 triangles; the target is about 8,000. They have no lower levels of detail yet.
 - Characters use painted vertex colors, not a texture sheet.
 - Each salvager has one idle pose with small variations. Knocked players have no crawling pose.
-- The three walkers in Explore follow fixed rounds and do not fight. Only the duel opponent does.
+- The three walkers in Explore follow fixed rounds and do not fight. Only duel bots do.
 - Bots do not drive. Early in a match they often miss each other on purpose, so the match lasts.
 - There is no online play.
 

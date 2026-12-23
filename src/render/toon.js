@@ -8,6 +8,28 @@ import { GROUND, PARTS, surfaces, WORLD } from './surfaces.js';
 const bands = new THREE.DataTexture(new Uint8Array([0, 0, 150, 255]), 4, 1, THREE.RedFormat);
 bands.minFilter = bands.magFilter = THREE.NearestFilter;
 bands.needsUpdate = true;
+/** High detail mode: light that falls off smoothly instead of in bands. */
+const smooth = new THREE.DataTexture(Uint8Array.from({ length: 256 }, (_, i) => Math.max(0, i - 128) * 2), 256, 1, THREE.RedFormat);
+smooth.minFilter = smooth.magFilter = THREE.LinearFilter; smooth.needsUpdate = true;
+
+// Surfaces rise and fall with their picture, and catch the sun and the sky.
+const RELIEF = /* glsl */`
+vec3 relief(vec3 at, vec3 n, float h, float deep, float face) {
+  vec3 sx = dFdx(at), sy = dFdy(at), a = cross(sy, n), b = cross(n, sx); float det = dot(sx, a) * face;
+  vec3 g = sign(det) * (dFdx(h) * a + dFdy(h) * b) * deep;
+  g /= max(abs(det), 1e-9); g *= min(1.0, 0.55 / max(length(g), 1e-4)); // No steeper than a worn edge, or lines crawl.
+  return normalize(n - g);
+}`;
+const SHINE = /* glsl */`
+  #if NUM_DIR_LIGHTS > 0
+  {
+    vec3 eye = normalize(vViewPosition), sun = directionalLights[0].direction, half_ = normalize(eye + sun), up = (viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz;
+    float lit = clamp(dot(reflectedLight.directDiffuse, vec3(0.333)) / max(dot(diffuseColor.rgb, vec3(0.333)), 0.03), 0.0, 1.4), edge = pow(1.0 - max(dot(normal, eye), 0.0), 4.0);
+    outgoingLight += directionalLights[0].color * lit * uGloss * pow(max(dot(normal, half_), 0.0), mix(12.0, 90.0, gloss)) * gloss * 0.55;
+    outgoingLight += mix(vec3(0.20, 0.18, 0.16), vec3(0.42, 0.58, 0.82), 0.5 + 0.5 * dot(reflect(-eye, normal), up)) * (edge * 0.45 + gloss * 0.16) * gloss;
+    LEAFLIGHT
+  }
+  #endif`;
 
 const GRAIN = /* glsl */`
 float printHash(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
@@ -35,9 +57,9 @@ float ditherAt(vec2 p) {
 export function toonMaterial({ color = '#ffffff', character = false, style = null, leaves = false, surface = null, kinds = null, blades = null } = {}) {
   const material = new THREE.MeshToonMaterial({ color, gradientMap: bands, vertexColors: true });
   material.userData.fade = { value: 1 };
-  onLite(material);
+  onLite(material, (low, high) => { material.gradientMap = high ? smooth : bands; });
   material.onBeforeCompile = (shader) => {
-    const low = lite.on;
+    const low = lite.on, high = lite.high;
     shader.uniforms.uFade = material.userData.fade;
     if (style) Object.assign(shader.uniforms, { uStyle: { value: new THREE.Vector4(style.hue ?? 0, style.sat ?? 1, style.light ?? 1, style.glow ?? 0) }, uTint: { value: new THREE.Color(style.tint ?? '#ffffff') }, uSkinA: { value: new THREE.Color(style.skins[0]) }, uSkinB: { value: new THREE.Color(style.skins[1]) } });
     shader.vertexShader = shader.vertexShader
@@ -47,7 +69,7 @@ export function toonMaterial({ color = '#ffffff', character = false, style = nul
       shader.uniforms.uSurfaces = { value: surfaces() }; if (kinds) shader.uniforms.uKinds = { value: kinds };
       const parts = surface === 'parts', pass = `varying vec3 vWorld, vFace;${parts ? ' varying float vKind;' : ''}\n`;
       shader.vertexShader = shader.vertexShader.replace('#include <common>', `#include <common>\n${pass}${parts ? 'attribute float aKind;' : ''}`).replace('#include <begin_vertex>', `#include <begin_vertex>\n${WORLD}${parts ? '\nvKind = aKind;' : ''}`);
-      shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>\n${pass}uniform highp sampler2DArray uSurfaces;${kinds ? ' uniform sampler2D uKinds;' : ''}`).replace('#include <color_fragment>', `#include <color_fragment>\n${parts ? PARTS : GROUND}`);
+      shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>\n${pass}uniform highp sampler2DArray uSurfaces;${kinds ? ' uniform sampler2D uKinds;' : ''}`).replace('#include <color_fragment>', `#include <color_fragment>\n${high ? (parts ? PARTS : GROUND).replace(/\}$/, parts ? 'reliefAt = d; gloss = layer == 7.0 ? 0.75 : layer == 4.0 ? 0.3 : layer == 9.0 ? 0.16 : layer == 6.0 || layer == 3.0 ? 0.1 : 0.2; }' : 'reliefAt = d; gloss = 0.05 + k.a * 0.2; }') : parts ? PARTS : GROUND}`);
     }
     if (blades) {
       Object.assign(shader.uniforms, { uTime: blades.time, uEye: blades.eye });
@@ -57,6 +79,7 @@ export function toonMaterial({ color = '#ffffff', character = false, style = nul
       // Lit like the ground it grows from, on both sides.
       shader.fragmentShader = shader.fragmentShader.replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nnormal = normalize(vNormal);');
     }
+    if (high) shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>\nfloat reliefAt = 0.5, gloss = ${character ? '0.22' : blades ? '0.08' : '0.3'};\n${RELIEF}`).replace('#include <normal_fragment_begin>', `${character || style ? '' : 'diffuseColor.rgb = mix(vec3(dot(diffuseColor.rgb, vec3(0.3, 0.5, 0.2))), diffuseColor.rgb, 0.66) * vec3(0.90, 0.80, 0.78);'}\n#include <normal_fragment_begin>`).replace('#include <normal_fragment_maps>', surface ? `#include <normal_fragment_maps>\nnormal = relief(-vViewPosition, normal, reliefAt, 0.06 * smoothstep(70.0, 12.0, length(vViewPosition)), faceDirection);` : '#include <normal_fragment_maps>');
     if (style) shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', '#include <common>\nuniform vec4 uStyle; uniform vec3 uTint, uSkinA, uSkinB;')
       .replace('#include <color_fragment>', `#include <color_fragment>
@@ -77,11 +100,12 @@ export function toonMaterial({ color = '#ffffff', character = false, style = nul
         float rim = 1.0 - max(dot(normalize(vViewPosition), normal), 0.0);
         outgoingLight += diffuseColor.rgb * vec3(0.55, 0.75, 0.80) * step(0.66, rim) * max(normal.y * 0.6 + 0.4, 0.0) * 0.55;
         outgoingLight = mix(outgoingLight, diffuseColor.rgb * 1.7, step(0.5, vGlow));` : ''}
-        ${low ? '' : `float grain = printNoise(gl_FragCoord.xy * 0.55) * 0.6 + printNoise(gl_FragCoord.xy * vec2(0.05, 0.31)) * 0.4;
+        ${high ? SHINE.replace('uGloss', '1.0').replace('LEAFLIGHT', leaves || blades ? 'outgoingLight += diffuseColor.rgb * directionalLights[0].color * pow(max(dot(-eye, sun), 0.0), 3.0) * 0.22;' : '') : ''}
+        ${low || high ? '' : `float grain = printNoise(gl_FragCoord.xy * 0.55) * 0.6 + printNoise(gl_FragCoord.xy * vec2(0.05, 0.31)) * 0.4;
         outgoingLight *= 0.955 + 0.09 * grain;`}
         #include <opaque_fragment>`);
   };
-  material.customProgramCacheKey = () => (lite.on ? 'low-' : '') + (surface ? `toon-${surface}${leaves ? '-leaves' : ''}` : blades ? 'toon-blades' : character ? (style ? 'toon-styled' : 'toon-character') : leaves ? 'toon-leaves' : 'toon-scenery');
+  material.customProgramCacheKey = () => (lite.on ? 'low-' : lite.high ? 'high-' : '') + (surface ? `toon-${surface}${leaves ? '-leaves' : ''}` : blades ? 'toon-blades' : character ? (style ? 'toon-styled' : 'toon-character') : leaves ? 'toon-leaves' : 'toon-scenery');
   return material;
 }
 

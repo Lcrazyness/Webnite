@@ -148,6 +148,7 @@ export class RoyaleHud {
     this.numbers = this.numbers.filter((n) => { const age = this.time - n.at, at = this.#screen(n.x, n.y + age * 0.5, n.z, camera); if (age > 1 || !at) { n.el.remove(); return false; } n.el.style.transform = `translate(${at[0]}px,${at[1]}px)`; n.el.style.opacity = Math.min(1, (1 - age) * 2.5); return true; });
     const gun = subject.weapon.spec, armed = gun && Weapon.canUse(subject) && !s.build && !s.edit;
     e.cross.classList.toggle('none', !armed || s.scoped || player.aboard); e.cross.classList.toggle('dotonly', !armed && !player.aboard);
+    if (gun && e.cross.dataset.kind !== gun.class) e.cross.dataset.kind = gun.class;
     if (armed) e.cross.style.setProperty('--gap', `${(5 + (Math.tan(subject.weapon.spreadOf(subject) * RAD) / Math.tan((camera.fov / 2) * RAD)) * (innerHeight / 2)).toFixed(1)}px`);
     e.scope.hidden = !s.scoped;
     const deg = heading(follow.yaw); e.strip.style.transform = `translateX(${-deg * 4}px)`;
@@ -159,12 +160,16 @@ export class RoyaleHud {
 
   /** Markers, pings, teammates and supply drops, pinned over the world. */
   #pins(s, camera) {
-    const want = [], { player, match } = s, d = (p) => Math.round(Math.hypot(p.x - player.position.x, p.z - player.position.z));
+    const want = [], { player, match, subject } = s, d = (p) => Math.round(Math.hypot(p.x - player.position.x, p.z - player.position.z));
     if (s.marker) want.push([s.marker.x, s.marker.y + 3, s.marker.z, 'marker', `${d(s.marker)} m`]);
     for (const p of s.pings) want.push([p.x, p.y + 0.4, p.z, p.enemy ? 'marker enemy' : 'marker', p.enemy ? `Enemy, ${d(p)} m` : `${d(p)} m`]);
     if (match.phase !== 'wait') for (const m of this.mates) if (!m.p.out && !m.p.aboard) want.push([m.p.position.x, m.p.position.y + 2.3, m.p.position.z, m.p.knocked ? 'mate knocked' : 'mate', m.p.knocked ? `${m.p.name} needs help` : m.p.name]);
     for (const c of match.supplies) if (c.falling || !c.open) want.push([c.x, c.y + 2, c.z, 'supply', `${d(c)} m`]);
     for (const c of match.cards) if (c.team === player.team) want.push([c.x, c.y + 1.4, c.z, 'marker', `${c.player.name}'s card, ${Math.ceil(c.until - match.time)} s`]);
+    // How long the loot of the fallen stays, over each pile.
+    const piles = [];
+    for (const drop of match.ground.near(subject.position.x, subject.position.z, 26)) if (Number.isFinite(drop.until)) { const pile = piles.find((q) => Math.abs(q.until - drop.until) < 0.2 && Math.hypot(q.x - drop.x, q.z - drop.z) < 6); if (pile) { pile.x += (drop.x - pile.x) / ++pile.n; pile.z += (drop.z - pile.z) / pile.n; pile.y = Math.max(pile.y, drop.y); } else piles.push({ until: drop.until, x: drop.x, y: drop.y, z: drop.z, n: 1 }); }
+    for (const q of piles) { const left = q.until - match.time; want.push([q.x, q.y + 1.5, q.z, left < 15 ? 'loot soon' : 'loot', `Loot ${clock(left)}`]); }
     if (player.cards?.length) for (const t of match.towers) if (!(t.cool > match.time)) want.push([t.x, t.y + 4, t.z, 'supply', `Reboot tower, ${d(t)} m`]);
     while (this.pinEls.length < want.length) { const el = h('span'); this.e.pins.append(el); this.pinEls.push(el); }
     this.pinEls.forEach((el, i) => { const w = want[i], at = w && this.#screen(w[0], w[1], w[2], camera); el.hidden = !at; if (!at) return; if (el.className !== w[3]) el.className = w[3]; set(el, w[4]); el.style.transform = `translate(${at[0]}px,${at[1]}px) translate(-50%,-100%)`; });

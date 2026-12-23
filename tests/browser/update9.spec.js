@@ -1,0 +1,45 @@
+import { expect, test } from '@playwright/test';
+import { lobby, playMode, watch } from './helpers.js';
+
+test('custom duel teams: edit, fight, damage numbers and the career page', async ({ page }) => {
+  test.setTimeout(180_000);
+  const problems = watch(page);
+  await lobby(page, { settings: { mode: 'custom' } });
+  await page.locator('#teams').click();
+  await page.locator('[data-action=add-foes]').click();
+  await page.locator('[data-action=add-mates]').click();
+  await page.locator('[data-bot=foes0] select').nth(2).selectOption('pump');
+  await page.locator('.teamspage header select').first().selectOption('1');
+  await expect(page.locator('.teamspage h1').first()).toHaveText('Custom duel, 3 v 3');
+  await page.locator('#fight').click();
+  await expect.poll(() => page.evaluate(() => window.webnite.duels?.duel?.phase), { timeout: 90000 }).toBe('fight');
+  expect(await page.evaluate(() => window.webnite.duels.bots[0].actor.player.weapon.spec.type)).toBe('pump');
+  await page.evaluate(() => { const { duels, player } = window.webnite; duels.bots[0].actor.player.hurt(20, { from: player, head: true }); });
+  await expect(page.locator('#floats .dmg').first()).toHaveText('20');
+  await page.evaluate(() => { const { duels, player } = window.webnite; for (const p of duels.duel.sides[1]) p.hurt(999, { from: player }); });
+  await expect(page.locator('#result-title')).toHaveText('Your team won', { timeout: 60000 });
+  await page.locator('#to-menu').click();
+  await page.locator('[data-tab=career]').click();
+  await page.locator('.views [data-mode=custom]').click();
+  await expect(page.locator('#career-elims')).toHaveText('3');
+  await expect(page.locator('.history .won')).toHaveCount(1);
+  expect(problems).toEqual([]);
+});
+
+test('high detail mode and culling switch during a match', async ({ page }) => {
+  test.setTimeout(240_000);
+  const problems = watch(page);
+  await lobby(page, { settings: { detail: 1, shadows: 0, resolution: 0.5 } });
+  await playMode(page, 'solo');
+  await page.evaluate(() => { const { mode, match, player } = window.webnite; match.clock = 999; player.safe = true; mode.follow.yaw = 0; player.teleport([-36, match.island.terrain.at(-36, 350) + 0.2, 350], 0); });
+  const triangles = async (culling) => { await page.evaluate((on) => { const { app, settings } = window.webnite; settings.culling = on; app.changed(); }, culling); await page.waitForTimeout(6000); return page.evaluate(() => window.webnite.app.stage.renderer.info.render.triangles); };
+  const all = await triangles(false), fewer = await triangles(true);
+  expect(fewer).toBeLessThan(all * 0.9);
+  await page.evaluate(() => { const { app, settings } = window.webnite; settings.highDetail = true; app.changed(); });
+  await expect.poll(() => page.evaluate(() => !!window.webnite.app.stage.lens), { timeout: 60000 }).toBe(true);
+  await page.waitForTimeout(4000);
+  await page.evaluate(() => { const { app, settings } = window.webnite; settings.highDetail = false; app.changed(); });
+  await expect.poll(() => page.evaluate(() => !!window.webnite.app.stage.lens)).toBe(false);
+  await page.waitForTimeout(2000);
+  expect(problems).toEqual([]);
+});

@@ -37,11 +37,18 @@ box([0.8, 0.8, 38], [CENTER.x, 8, CENTER.z], { yaw: Math.atan2(14, -12.5), tone:
 sign('DUEL YARD', CENTER.x, 5.2, CENTER.z + HALF - 0.03, Math.PI);
 sign('DUEL YARD', CENTER.x, 5.2, CENTER.z - HALF + 0.03);
 
+const LINE = Array.from({ length: 19 }, (_, i) => i * 2 - 18).sort((a, b) => Math.abs(a - 6) - Math.abs(b - 6));
+
 export const yard = {
   boxes, signs,
   spawns: [
     { position: [CENTER.x + 6, 0, CENTER.z + 19], yaw: Math.PI },
     { position: [CENTER.x - 6, 0, CENTER.z - 19], yaw: 0 },
   ],
+  /** Where the nth player of a side starts: a line across the end, filled from the usual spot outwards, then a second row. */
+  spot(end, n) {
+    const s = end ? -1 : 1, x = LINE[n % LINE.length], back = n < LINE.length ? 19 : 20.8;
+    return { position: [CENTER.x + s * x, 0, CENTER.z + s * back], yaw: end ? 0 : Math.PI };
+  },
   inside: (p) => Math.abs(p.x - CENTER.x) < HALF + 0.5 && Math.abs(p.z - CENTER.z) < HALF + 0.5 && p.y > -1,
 };

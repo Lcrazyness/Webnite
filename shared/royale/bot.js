@@ -10,6 +10,8 @@ const RAD = Math.PI / 180, { sightMeters } = royale.bots;
 const flat = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 /** Best distance for each sort of gun, and how much bots want it. */
 const RANGE = { pistol: 14, smg: 10, ar: 32, shotgun: 6, sniper: 80, explosive: 30 }, WANT = { pistol: 1, smg: 3, ar: 4, shotgun: 3, sniper: 2.6, explosive: 3 };
+/** An enemy within this many metres comes before everything else. */
+const NEAR = 26, SPOT = 40;
 const LOW = { light: 60, medium: 60, heavy: 12, shells: 12, rockets: 2 };
 
 export class Bot {
@@ -71,20 +73,21 @@ export class Bot {
     this.target = this.#chooseLanding();
   }
 
-  #clear(a, b) { const x = b.x - a.x, y = b.y - a.y, z = b.z - a.z, l = Math.hypot(x, y, z); return l < 0.5 || !this.player.body.cast(a, { x: x / l, y: y / l, z: z / l }, l); }
+  #clear(a, b) { const x = b.x - a.x, y = b.y - a.y, z = b.z - a.z, l = Math.hypot(x, y, z); if (l < 0.5) return true; const dir = { x: x / l, y: y / l, z: z / l }; return !this.player.body.cast(a, dir, l) && !this.match.cover.ray(a, dir, l); }
 
   /** Look for enemies: in front and unobstructed, or close behind, or heard. */
   #watch(dt) {
     const { match, player, random } = this, p = player.position, eye = { x: p.x, y: p.y + eyeHeight(player), z: p.z };
-    const { temper } = match.pace, mercy = 60 - 52 * this.skill;
+    const { temper } = match.pace, mercy = 24 - 20 * this.skill;
     let best = null, near = Infinity;
     for (const o of match.living) {
       if (o.team === player.team || o.aboard || o.safe) continue;
-      if (!o.brain && o !== player.lastHitBy && o !== this.foe && (match.time - (o.landedAt ?? match.time) < mercy || this.#crowded(o))) continue;
       const d = flat(o.position, p);
-      if (d > (o.brain ? 28 + (sightMeters - 28) * temper : sightMeters) || d > near + 8) continue;
+      // A person who just landed, or who already has enough bots on them, is left alone from afar. Never from close by.
+      if (d > NEAR && !o.brain && o !== player.lastHitBy && o !== this.foe && (match.time - (o.landedAt ?? match.time) < mercy || this.#crowded(o))) continue;
+      if (d > (o.brain ? SPOT + (sightMeters - SPOT) * temper : sightMeters) || d > near + 8) continue;
       const off = Math.abs(angleTo(this.yaw, Math.atan2(o.position.x - p.x, o.position.z - p.z)));
-      if (off > 80 * RAD && d > 9 && o !== this.foe) continue; // Anyone this close is noticed, even from behind.
+      if (off > 85 * RAD && d > 9 && o !== this.foe) continue; // Anyone this close is noticed, even from behind.
       const score = d + (o === this.foe ? -10 : 0) + (o.knocked ? 40 : 0);
       if (score < near) { near = score; best = o; }
     }
@@ -151,79 +154,181 @@ export class Bot {
     return best;
   }
 
-  #go(kind, x, z, extra = null) { this.goalKind = kind; this.goal = { x, z, extra }; this.path = this.match.nav.path(this.player.position.x, this.player.position.z, x, z, kind === 'fight' ? 900 : 2600); this.stuck = 0; }
+  #go(kind, x, z, extra = null) { this.goalKind = kind; this.goal = { x, z, extra }; this.path = this.match.nav.path(this.player.position.x, this.player.position.z, x, z, kind === 'fight' ? 900 : 2600); this.stuck = 0; return true; }
 
-  /** Pick what to do next. */
-  #plan() {
-    const { match, player, random, persona, skill } = this, p = player.position, { storm } = match, next = storm.next;
-    const wet = storm.beyond(p), late = Math.hypot(p.x - next.x, p.z - next.z) - next.radius, wait = storm.state === 'wait' ? storm.clock : 0;
-    const mates = match.living.filter((o) => o.team === player.team && o !== player);
-    const { boss } = this, up = mates.filter((o) => !o.knocked), hurtMate = mates.filter((o) => o.knocked && flat(o.position, p) < (o.brain ? 60 : 160)).sort((a, b) => (a.brain ? 1 : 0) - (b.brain ? 1 : 0) || flat(a.position, p) - flat(b.position, p))[0];
+  /** Is someone close enough to be the first thing to deal with? */
+  get #threat() { return !!this.known && this.age < 2 && !!this.foe && !this.foe.out && !this.foe.knocked && flat(this.known, this.player.position) < NEAR; }
+
+  /** Would staying out here for this long cost too much health? */
+  #deadly(seconds) { const { match: { storm }, player: { position: p, health } } = this; return storm.beyond(p) > -1 && storm.damage * seconds > health.now * 0.6; }
+
+  /** The storm has me, or will before I can walk to the next circle. */
+  get #late() {
+    const { match: { storm }, player: { position: p } } = this, { next } = storm, left = Math.hypot(p.x - next.x, p.z - next.z) - next.radius, wait = storm.state === 'wait' ? storm.clock : 0;
+    return storm.beyond(p) > -6 || (left > 0 && left / 5 > wait - 6);
+  }
+
+  /**
+   * What matters most, best first. Each time a bot thinks it goes down this list and does the first thing that applies,
+   * so the order here is how bots set their priorities.
+   */
+  static priorities = [
+    ['near enemy', (b) => b.#threat && !b.#deadly(8) && b.#fight(true)],
+    ['fallen teammate', (b) => b.#rescue()],
+    ['loot at my feet', (b) => b.#late && b.#snatch()],
+    ['storm', (b) => b.#late && b.#run()],
+    ['keep up with my person', (b) => b.#strayed && b.#escort()],
+    ['break off', (b) => b.#retreat()],
+    ['far enemy', (b) => b.known && b.foe && !b.foe.out && b.#fight(false)],
+    ['bring a teammate back', (b) => b.#recall()],
+    ['help my person', (b) => b.#assist()],
+    ['loot', (b) => { const l = b.#findLoot(); return l && b.#go(l.kind, l.t.x, l.t.z, l.t); }],
+    ['materials', (b) => { const m = (!b.boss || flat(b.boss.position, b.player.position) < 20) && b.#findMats(); if (m) { b.chop = 0; return b.#go('harvest', m.x, m.z, m); } return false; }],
+    ['stay together', (b) => b.#together()],
+    ['go hunting', (b) => b.#roam()],
+  ];
+
+  #plan() { for (const [name, act] of Bot.priorities) if (act(this)) { this.doing = name; return; } }
+
+  /** Close in to the range my gun likes and shoot. Without a gun: snatch one, swing the pickaxe, or get away. */
+  #fight(near) {
+    const { match, player, random, persona, skill } = this, p = player.position, d = flat(this.known, p);
+    if (!this.armed) {
+      const gun = this.#gunNear(d < 7 ? 5 : 26);
+      if (gun) return this.#go('item', gun.x, gun.z, gun);
+      if (!near) return false;
+      if (d < 6 || !this.foe.inventory?.held || this.foe.inventory.held.kind !== 'gun') return this.#go('brawl', this.known.x, this.known.z);
+      const a = Math.atan2(p.x - this.known.x, p.z - this.known.z) + (random() - 0.5), to = match.nav.nearest(p.x + Math.sin(a) * 26, p.z + Math.cos(a) * 26, 8);
+      return to && this.#go('flee', to.x, to.z);
+    }
+    const best = RANGE[player.weapon.spec?.class ?? 'ar'] * 0.6 + persona.range * 0.4;
+    if (this.age < 0.8 && d < best * 1.35 && d > best * 0.4) { this.path = []; this.goalKind = 'fight'; this.goal = null; return true; }
+    // Teammates come from different sides, so one wall cannot stop them all.
+    const team = match.mode.team > 1 ? (this.#turn - 1) * 0.7 : 0, a = Math.atan2(p.x - this.known.x, p.z - this.known.z) + team + (random() - 0.5) * (0.8 + persona.flank * 1.6), r = this.fear > 0.5 && player.health.share < 0.35 ? best * 1.8 : best * 0.8;
+    // Better players look at a few places and take the highest.
+    let to = { x: this.known.x + Math.sin(a) * r, z: this.known.z + Math.cos(a) * r }, high = match.nav.height(to.x, to.z);
+    for (let i = 1; i < 1 + skill * 5; i++) { const b = a + (i % 2 ? 1 : -1) * i * 0.35, x = this.known.x + Math.sin(b) * r, z = this.known.z + Math.cos(b) * r, y = match.nav.height(x, z); if (y > high + 0.8 && match.nav.open(x, z)) { high = y; to = { x, z }; } }
+    return this.#go('fight', to.x, to.z);
+  }
+
+  #gunNear(r) {
+    const { match, player: { position: p } } = this; let best = null, near = r;
+    for (const d of match.ground.near(p.x, p.z, r)) if (d.item.kind === 'gun' && !this.skip.has(d.id) && Math.abs(d.y - match.nav.height(d.x, d.z)) < 1 && flat(d, p) < near) { near = flat(d, p); best = d; }
+    return best;
+  }
+
+  /** Lift a teammate who is down, even with the storm at our backs, as long as we would both live through it. */
+  #rescue() {
+    const { match, player } = this, p = player.position, mates = match.living.filter((o) => o.team === player.team && o !== player), up = mates.filter((o) => !o.knocked);
+    const hurt = mates.filter((o) => o.knocked && flat(o.position, p) < (o.brain ? 60 : 160)).sort((a, b) => (a.brain ? 1 : 0) - (b.brain ? 1 : 0) || flat(a.position, p) - flat(b.position, p))[0];
+    if (!hurt) return false;
+    const d = flat(hurt.position, p), out = match.storm.beyond(hurt.position) > -12;
+    if (out && match.storm.damage * (d / 6 + royale.knock.reviveSeconds + 3) > player.health.now * 0.75) return false;
     // One of us lifts them, whoever is closest; for your person, nearly whatever the danger.
-    if (hurtMate && wet < 4 && !up.some((o) => o.brain && flat(o.position, hurtMate.position) < flat(p, hurtMate.position) - 0.5) && (this.age > 2 || !hurtMate.brain && !(this.known && flat(this.known, p) < 9) || flat(hurtMate.position, p) < 3)) return this.#go('revive', hurtMate.position.x, hurtMate.position.z, hurtMate);
-    const leash = boss && !boss.aboard && boss.state !== 'dive' && boss.state !== 'glide' ? flat(boss.position, p) : 0;
-    if (boss && leash > 55 && !(this.known && this.age < 1.5 && flat(this.known, p) < 22) && wet < -4) return this.#escort();
-    if (wet > -6 || (late > 0 && late / 5 > wait - 6)) {
-      const a = Math.atan2(p.x - next.x, p.z - next.z) + (random() - 0.5) * 0.7, r = next.radius * (0.35 + random() * 0.4), to = match.nav.nearest(next.x + Math.sin(a) * r, next.z + Math.cos(a) * r, 16) ?? next;
-      return this.#go('storm', to.x, to.z);
-    }
-    // Hurt and losing: break off and find somewhere to patch up. The bots' own fights often end this way, as real ones do.
-    if (this.known && this.foe?.brain && this.flee > match.time) {
-      const a = Math.atan2(p.x - this.known.x, p.z - this.known.z) + (random() - 0.5) * 1.1, to = match.nav.nearest(p.x + Math.sin(a) * 32, p.z + Math.cos(a) * 32, 10);
-      if (to) return this.#go('storm', to.x, to.z);
-    }
-    if (this.known && this.armed && this.foe && !this.foe.out) {
-      const best = RANGE[player.weapon.spec?.class ?? 'ar'] * 0.6 + persona.range * 0.4, d = flat(this.known, p);
-      if (this.age < 0.8 && d < best * 1.35 && d > best * 0.4) { this.path = []; this.goalKind = 'fight'; this.goal = null; return; }
-      const a = Math.atan2(p.x - this.known.x, p.z - this.known.z) + (random() - 0.5) * (0.8 + persona.flank * 1.6), r = this.fear > 0.5 && player.health.share < 0.35 ? best * 1.8 : best * 0.8;
-      // Better players look at a few places and take the highest.
-      let to = { x: this.known.x + Math.sin(a) * r, z: this.known.z + Math.cos(a) * r }, high = match.nav.height(to.x, to.z);
-      for (let i = 1; i < 1 + skill * 5; i++) { const b = a + (i % 2 ? 1 : -1) * i * 0.35, x = this.known.x + Math.sin(b) * r, z = this.known.z + Math.cos(b) * r, y = match.nav.height(x, z); if (y > high + 0.8 && match.nav.open(x, z)) { high = y; to = { x, z }; } }
-      return this.#go('fight', to.x, to.z);
-    }
-    const card = match.cards.find((c) => c.team === player.team && flat(c, p) < (c.player.brain ? 90 : 220) && storm.beyond(c) < 0);
+    if (up.some((o) => o.brain && flat(o.position, hurt.position) < d - 0.5)) return false;
+    if (!(this.age > 2 || !hurt.brain && !(this.known && flat(this.known, p) < 9) || d < 3)) return false;
+    return this.#go('revive', hurt.position.x, hurt.position.z, hurt);
+  }
+
+  /** On the way out of the storm: only what lies right here, on the safe side, while the storm has not caught me. */
+  #snatch() {
+    const { match, player: { position: p } } = this, { storm } = match;
+    if (storm.beyond(p) > -0.5) return false;
+    let best = null, top = 0;
+    for (const d of match.ground.near(p.x, p.z, 6)) { if (this.skip.has(d.id) || storm.beyond(d) > -1 || Math.abs(d.y - match.nav.height(d.x, d.z)) >= 1) continue; const v = this.#value(d.item) / (2 + flat(d, p)); if (v > top) { top = v; best = d; } }
+    return best && top > 0.3 && this.#go('item', best.x, best.z, best);
+  }
+
+  #run() {
+    const { match, player: { position: p }, random } = this, { next } = match.storm;
+    const a = Math.atan2(p.x - next.x, p.z - next.z) + (random() - 0.5) * 0.7, r = next.radius * (0.35 + random() * 0.4), to = match.nav.nearest(next.x + Math.sin(a) * r, next.z + Math.cos(a) * r, 16) ?? next;
+    return this.#go('storm', to.x, to.z);
+  }
+
+  /** How far my person is, once they are on the ground. */
+  get #leash() { const { boss } = this; return boss && !boss.aboard && boss.state !== 'dive' && boss.state !== 'glide' ? flat(boss.position, this.player.position) : 0; }
+  get #strayed() { return this.#leash > 55; }
+
+  /** Hurt and losing: break off and find somewhere to patch up. The bots' own fights often end this way, as real ones do. */
+  #retreat() {
+    const { match, player: { position: p }, random } = this;
+    if (!this.known || !this.foe?.brain || this.flee <= match.time) return false;
+    const a = Math.atan2(p.x - this.known.x, p.z - this.known.z) + (random() - 0.5) * 1.1, to = match.nav.nearest(p.x + Math.sin(a) * 32, p.z + Math.cos(a) * 32, 10);
+    return to && this.#go('flee', to.x, to.z);
+  }
+
+  #recall() {
+    const { match, player } = this, p = player.position, { storm } = match, card = match.cards.find((c) => c.team === player.team && flat(c, p) < (c.player.brain ? 90 : 220) && storm.beyond(c) < 0);
     if (card) return this.#go('card', card.x, card.z, card);
-    if (player.cards?.length) { const t = match.towers.filter((o) => !(o.cool > match.time) && storm.beyond(o) < -5).sort((a, b) => flat(a, p) - flat(b, p))[0]; if (t && flat(t, p) < 220) return this.#go('tower', t.x, t.z, t); }
-    if (boss && this.armed) {
-      const { order } = match;
-      if (order?.team === player.team && match.time < order.until && flat(order, p) < 160) { if (flat(order, p) > 7) { const a = this.#turn * 2.1; const to = match.nav.nearest(order.x + Math.sin(a) * 3, order.z + Math.cos(a) * 3, 6) ?? order; return this.#go('order', to.x, to.z); } }
-      const gift = this.#spare(boss);
-      if (gift >= 0 && leash < 30) return this.#go('give', boss.position.x, boss.position.z, { slot: gift });
-      if (leash > 26) return this.#escort();
-    }
-    const loot = this.#findLoot();
-    if (loot) return this.#go(loot.kind, loot.t.x, loot.t.z, loot.t);
-    const mats = leash < 20 && this.#findMats();
-    if (mats) { this.chop = 0; return this.#go('harvest', mats.x, mats.z, mats); }
-    if (boss) return this.#escort();
-    const lead = mates[0];
-    if (lead && lead.team === player.team && !lead.aboard && (!lead.brain || match.players.indexOf(lead) < match.players.indexOf(player)) && flat(lead.position, p) > 14) { const a = random() * 6.28; return this.#go('follow', lead.position.x + Math.sin(a) * 6, lead.position.z + Math.cos(a) * 6); }
-    // Nothing near: hunt toward where the match is going.
+    if (!player.cards?.length) return false;
+    const t = match.towers.filter((o) => !(o.cool > match.time) && storm.beyond(o) < -5).sort((a, b) => flat(a, p) - flat(b, p))[0];
+    return t && flat(t, p) < 220 && this.#go('tower', t.x, t.z, t);
+  }
+
+  /** Follow a ping, hand over what my person lacks, and stay close. */
+  #assist() {
+    const { match, player, boss } = this, p = player.position;
+    if (!boss || !this.armed) return false;
+    const { order } = match;
+    if (order?.team === player.team && match.time < order.until && flat(order, p) < 160 && flat(order, p) > 7) { const a = this.#turn * 2.1, to = match.nav.nearest(order.x + Math.sin(a) * 3, order.z + Math.cos(a) * 3, 6) ?? order; return this.#go('order', to.x, to.z); }
+    if (this.#leash < 30) { const gift = this.#spare(boss); if (gift) return this.#go('give', boss.position.x, boss.position.z, gift); }
+    return this.#leash > 26 && this.#escort();
+  }
+
+  #together() {
+    const { match, player, random } = this, p = player.position;
+    if (this.boss) return this.#escort();
+    const lead = match.living.find((o) => o.team === player.team && o !== player);
+    if (!lead || lead.aboard || (lead.brain && match.players.indexOf(lead) > match.players.indexOf(player)) || flat(lead.position, p) <= 14) return false;
+    const a = random() * 6.28;
+    return this.#go('follow', lead.position.x + Math.sin(a) * 6, lead.position.z + Math.cos(a) * 6);
+  }
+
+  /** Nothing near: hunt toward where the match is going. */
+  #roam() {
+    const { match, player: { position: p }, random } = this, { storm } = match, { next } = storm;
     if (!this.armed) { const c = match.chests.filter((o) => !o.open && storm.beyond(o) < -10).sort((a, b) => flat(a, p) - flat(b, p))[0]; if (c && flat(c, p) < 220) return this.#go('roam', c.x, c.z); }
     const r = Math.min(next.radius * 0.8, 90), a = random() * 6.28, mid = match.teamsLeft < 30 ? next : { x: p.x + (next.x - p.x) * 0.4, z: p.z + (next.z - p.z) * 0.4 };
-    this.#go('roam', mid.x + Math.sin(a) * r, mid.z + Math.cos(a) * r);
+    return this.#go('roam', mid.x + Math.sin(a) * r, mid.z + Math.cos(a) * r);
   }
 
   /** Walk in formation: spread out behind and beside your person, a little ahead when they stand still. */
   #escort() {
     const { match, boss, random } = this, q = boss.position, v = boss.velocity, moving = Math.hypot(v.x, v.z) > 1.5, a = (moving ? Math.atan2(v.x, v.z) : boss.lookYaw) + [0, 2.3, -2.3, Math.PI][this.#turn] + (random() - 0.5) * 0.5, r = moving ? 5 : 6 + random() * 3;
     const to = match.nav.nearest(q.x + Math.sin(a) * r + v.x * 1.2, q.z + Math.cos(a) * r + v.z * 1.2, 5) ?? q;
-    if (!moving && flat(to, this.player.position) < 4) { this.goal = null; this.path = []; this.goalKind = 'guard'; this.watchYaw = Math.atan2(this.player.position.x - q.x, this.player.position.z - q.z) + (random() - 0.5) * 1.4; return; }
+    if (!moving && flat(to, this.player.position) < 4) { this.goal = null; this.path = []; this.goalKind = 'guard'; this.watchYaw = Math.atan2(this.player.position.x - q.x, this.player.position.z - q.z) + (random() - 0.5) * 1.4; return true; }
     this.#go('follow', to.x, to.z);
-    this.think = 0.8;
+    this.soon = true;
+    return true;
   }
 
-  /** A heal your person needs more than you do. */
+  /** Something your person needs more than I do: a weapon, a heal, or ammo for what they carry. */
   #spare(boss) {
-    const { player: { inventory: v, health }, match } = this, needs = boss.health.now < 60 || boss.health.armor < 50;
-    if (!needs || boss.knocked || boss.inventory.slots.some((s) => s?.kind === 'heal') || match.time < (this.gave ?? 0)) return -1;
-    if (health.now < 45) return -1;
-    return v.slots.findIndex((s) => s?.kind === 'heal' && (boss.health.armor < 50 && items.heals[s.type].shield || boss.health.now < 60 && items.heals[s.type].health));
+    const { player: { inventory: v, health }, match } = this, theirs = boss.inventory;
+    if (boss.knocked || match.time < (this.gave ?? 0)) return null;
+    const mine = v.slots.filter((s) => s?.kind === 'gun'), armed = theirs.slots.some((s) => s?.kind === 'gun');
+    if (!armed && mine.length > 1) { const slot = v.slots.findIndex((s, i) => s?.kind === 'gun' && i + 1 !== v.active); if (slot >= 0) return { slot }; }
+    if (health.now >= 45 && (boss.health.now < 60 || boss.health.armor < 50) && !theirs.slots.some((s) => s?.kind === 'heal')) { const slot = v.slots.findIndex((s) => s?.kind === 'heal' && (boss.health.armor < 50 && items.heals[s.type].shield || boss.health.now < 60 && items.heals[s.type].health)); if (slot >= 0) return { slot }; }
+    for (const s of theirs.slots) { if (s?.kind !== 'gun') continue; const type = guns.types[s.type].ammo; if (theirs.ammo[type] < LOW[type] * 0.4 && v.ammo[type] > LOW[type]) return { ammo: type, count: Math.floor(v.ammo[type] / 2) }; }
+    return null;
+  }
+
+  /** Put it down at their feet, and leave it there. */
+  #give({ slot, ammo, count }) {
+    const { match, player, boss } = this, item = ammo ? { kind: 'ammo', type: ammo, count } : player.inventory.slots[slot];
+    this.think = 0;
+    if (!boss || !item) return;
+    player.lookYaw = Math.atan2(boss.position.x - player.position.x, boss.position.z - player.position.z);
+    const before = match.ground.next;
+    if (ammo) match.dropStack(player, 'ammo', ammo, count); else match.dropSlot(player, slot);
+    this.gave = match.time + 12;
+    for (const d of match.ground.near(player.position.x, player.position.z, 4)) if (d.id >= before) { for (const o of match.living) if (o.brain && o.team === player.team) o.brain.skip.add(d.id); d.saved = player.team; d.cool = match.time + 1; }
+    match.events.emit('shared', { player, to: boss, item });
   }
 
   #arrive() {
     const { goal, goalKind, match, player } = this;
-    if (goalKind === 'give') { const { boss } = this; if (boss && player.inventory.slots[goal.extra.slot]?.kind === 'heal') { player.lookYaw = Math.atan2(boss.position.x - player.position.x, boss.position.z - player.position.z); const item = player.inventory.slots[goal.extra.slot]; match.dropSlot(player, goal.extra.slot); this.gave = match.time + 12; match.ground.version++; for (const d of match.ground.near(player.position.x, player.position.z, 4)) if (d.item === item) { this.skip.add(d.id); d.saved = player.team; } match.events.emit('shared', { player, to: boss, item }); } this.think = 0; return; }
+    if (goalKind === 'give') return this.#give(goal.extra);
     if (goalKind === 'harvest') { const t = goal.extra; this.chop ||= match.time; if (t.broken || match.time - this.chop > 9) { this.skip.add(t); this.think = 0; } else if (player.inventory.active === 0) this.command.fire = true; return; }
     if (goalKind === 'card' || goalKind === 'tower') { this.command.use = true; return; }
     if (goalKind === 'item') { if (match.ground.all.has(goal.extra.id)) this.#grab(goal.extra); this.think = 0; } else if (goalKind === 'chest') { this.command.use = true; if (goal.extra.open) this.think = 0; else if ((this.waitUse = (this.waitUse ?? 0) + 1) > 60) { this.skip.add(goal.extra.id); this.waitUse = 0; this.think = 0; } } else if (goalKind === 'revive') { if (this.known && this.age < 4 && match.mode.build && this.#stuff() && !(this.shield > match.time)) { this.shield = match.time + 5; this.#put('wall', Math.atan2(this.known.x - player.position.x, this.known.z - player.position.z), this.#stuff()); } this.command.use = true; player.lookYaw = this.yaw; if (!goal.extra.knocked) this.think = 0; } else if (goalKind !== 'fight') this.think = Math.min(this.think, 0.4);
@@ -248,7 +353,7 @@ export class Bot {
   /** Hold the right thing: the gun for this distance, a heal when it is quiet or there is cover, or the pickaxe for materials. */
   #choose() {
     const { player, match } = this, v = player.inventory, foe = this.known && this.age < 2.5 && !this.#hidden;
-    if (!foe && !player.using && this.goalKind !== 'storm' && !player.inStorm) {
+    if (!foe && !player.using && this.goalKind !== 'storm' && this.goalKind !== 'brawl' && !player.inStorm) {
       const heal = this.#medicine();
       if (heal >= 0) { match.select(player, heal + 1); return true; }
     }
@@ -305,7 +410,7 @@ export class Bot {
     this.wall -= dt;
     if (this.shell && this.match.time > this.shellAt) this.#window();
     const { player, match, skill, random, persona } = this, p = player.position, { health } = player;
-    if (health.now < 60 && this.known && this.foe?.brain && this.flee < match.time - 8 && match.pace.temper < 0.75 && random() < 0.9 - persona.nerve * 0.35) { this.flee = match.time + 6; this.think = 0; }
+    if (health.now < 60 && this.known && this.foe?.brain && this.flee < match.time - 8 && match.pace.temper < 0.75 && !(flat(this.known, p) < 10) && random() < 0.9 - persona.nerve * 0.35) { this.flee = match.time + 6; this.think = 0; }
     if (this.box) { if (this.box.every((b) => b.gone) || match.time > this.boxUntil || (!player.using && !this.fear && (match.time > this.boxUntil - 6)) || this.goalKind === 'storm') this.#unbox(); return; }
     if (this.wall > 0 || !this.known || !this.armed || this.goalKind === 'storm') return;
     const hurt = health.now < 45, dry = player.weapon.reloading, d = flat(this.known, p);
@@ -357,7 +462,8 @@ export class Bot {
     if (this.look <= 0) { this.#watch(0.2 - this.look); this.look = 0.2; }
     const fighting = this.known && this.age < 1.2 && this.armed;
     if (player.state === 'swim') { const to = match.nav.nearest(p.x, p.z, 40) ?? { x: 0, z: 0 }; this.yaw += angleTo(this.yaw, Math.atan2(to.x - p.x, to.z - p.z)) * Math.min(1, 6 * dt); c.yaw = this.yaw; c.moveZ = 1; c.jump = true; return c; }
-    if (this.think <= 0 || (fighting && !['fight', 'storm', 'cover', 'revive'].includes(this.goalKind))) { this.#plan(); this.think = (fighting ? 0.9 : 2.2) * (0.7 + random() * 0.6); }
+    const again = match.time > (this.planned ?? 0) + 0.4;
+    if (this.think <= 0 || again && (fighting && (!['fight', 'storm', 'cover', 'revive', 'flee'].includes(this.goalKind) || ['storm', 'flee'].includes(this.goalKind) && this.#threat && !this.#deadly(8) && this.flee < match.time)) || again && (!this.armed && this.#threat && !['item', 'brawl', 'flee', 'revive'].includes(this.goalKind))) { this.soon = false; this.planned = match.time; this.#plan(); this.think = this.soon ? 0.8 : (fighting || this.#late || this.goalKind === 'brawl' ? 0.9 : 2.2) * (0.7 + random() * 0.6); }
     const healing = this.#choose();
     this.#protect(dt);
     if (this.goalKind === 'cover' && this.goal && flat(this.goal, p) < 1.3 && !(this.hide > match.time)) { this.hide = match.time + 1.2 + (1 - persona.nerve) * 2 + (player.health.now < 50 ? 3 : 0); this.think = this.hide - match.time; }
@@ -375,6 +481,8 @@ export class Bot {
       yaw = Math.atan2(kx - p.x, kz - p.z);
       pitch = Math.atan2(this.known.y + 1.1 - p.y - eyeHeight(player), d);
     } else if (this.goal && !this.path.length && this.goal.extra) { yaw = Math.atan2(this.goal.x - p.x, this.goal.z - p.z); if (this.goalKind === 'harvest') pitch = Math.atan2(Math.min(this.goal.extra.y, p.y + 1.4) - p.y - eyeHeight(player), Math.max(1, flat(this.goal, p))); }
+    // People on the move keep looking around. So do these, which is how they notice someone beside them.
+    if (!this.known && this.path.length && !['revive', 'storm'].includes(this.goalKind)) { this.peek = (this.peek ?? random() * 3) - dt; if (this.peek < -0.7) { this.peek = 1.6 + random() * 3; this.peekSide = random() < 0.5 ? -1 : 1; } if (this.peek < 0) yaw += (this.peekSide ?? 1) * 1.1; }
     wobble.time -= dt;
     if (wobble.time <= 0) {
       const size = (this.foe?.brain ? ability.aimErrorDegrees * (6.4 - 5.4 * match.pace.temper) : ability.missPeopleDegrees) * persona.steady * RAD * (1 + 0.9 * Math.exp(-this.settled * 1.5)) * (player.aiming ? 0.75 : 1), a = random() * 6.28, r = Math.sqrt(random()) * size;
@@ -400,6 +508,9 @@ export class Bot {
       const s = Math.sin(this.yaw), k = Math.cos(this.yaw), w = ability.dodge;
       x = x * 0.6 - k * this.side * w; z = z * 0.6 + s * this.side * w;
       if (this.foe?.knocked) c.fire = c.fire && random() < 0.5;
+    } else if (this.goalKind === 'brawl' && this.known && this.age < 2) {
+      // No gun yet, and someone right here: run at them with the pickaxe.
+      x = Math.sin(yaw); z = Math.cos(yaw); if (player.inventory.active) match.select(player, 0); c.fire = d < 2.9 && Math.abs(off) < 0.7; if (d < 1.2) x = z = 0;
     } else if (player.weapon.item && player.weapon.ammo < player.weapon.spec.magazine * 0.5 && player.weapon.spare > 0) c.reload = true;
 
     if (this.hide > match.time || this.box) { x = z = 0; c.crouch = !!(this.hide > match.time) && this.skill > 0.3; if (player.weapon.item && player.weapon.ammo < player.weapon.spec.magazine && player.weapon.spare > 0) c.reload = true; }

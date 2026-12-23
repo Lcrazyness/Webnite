@@ -64,3 +64,9 @@ export function applyResult(progress, result) {
   }
   return { progress: next, gained: gain, levels: next.level - progress.level, points: next.points - progress.points };
 }
+
+/** A custom duel pays for damage only: you choose who you meet, so winning proves nothing and rank stays put. */
+export function applyCustom(progress, { damage }) {
+  const gained = Math.round(Math.min(xp.mostDamage, damage * xp.perDamage)), next = addXp(progress, gained);
+  return { progress: next, gained, levels: next.level - progress.level, points: 0 };
+}

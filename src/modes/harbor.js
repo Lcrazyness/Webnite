@@ -1,9 +1,10 @@
 // The harbor: one-on-one duels and free practice with the grapple, swimming and courses.
+import { gunItem } from '../../shared/rules/customDuel.js';
 import { Weapon } from '../../shared/rules/weapon.js';
 import { createPatrol } from '../../shared/ai/patrol.js';
 import { Nav } from '../../shared/ai/nav.js';
 import { applyResult } from '../../shared/rules/progress.js';
-import { kitOf } from '../../shared/rules/profile.js';
+import { finishDuel, kitOf } from '../../shared/rules/profile.js';
 import { createRandom } from '../../shared/sim/random.js';
 import { Simulation, STEP } from '../../shared/sim/simulation.js';
 import { testGrounds as level } from '../../shared/world/grounds.js';
@@ -65,17 +66,19 @@ export class HarborMode {
     this.actors = [you, foe, ...this.walkers];
     for (const a of this.actors) this.root.add(a.salvager.model, a.line.group);
 
-    const duels = this.duels = new DuelMode({ sim, you, foe, nav: new Nav(yard, CENTER, HALF), progress: store.profile.progress, save: (progress) => store.set({ ...store.profile, progress }) });
+    const duels = this.duels = new DuelMode({ sim, you, foe, nav: new Nav(yard, CENTER, HALF), progress: store.profile.progress, save: (progress) => store.set({ ...store.profile, progress }), record: (r) => store.set(finishDuel(store.profile, r)),
+      pickWho: (random) => { const all = this.#others(); return all[Math.floor(random() * all.length)]; },
+      addBot: () => { const n = this.actors.length, p = sim.add(`bot${n}`, yard.spawns[1], () => null); sim.arm(p); const a = new Actor(p, this.#others()[n % 3], n + 9); this.actors.push(a); this.root.add(a.salvager.model, a.line.group); return a; } });
     listen({ sim, player, actors: this.actors, follow, hud, water, effects, duels });
     duels.onDone = (result) => { app.hold(); $('hud').hidden = true; showResult(result); };
     $('rematch').addEventListener('click', () => { hideResult(); app.launch(this.last); });
     $('to-menu').addEventListener('click', () => { hideResult(); app.toLobby(); });
-    sim.events.on('roundReady', () => { foe.capture(); this.#face(player.yaw); });
+    sim.events.on('roundReady', () => { for (const a of duels.actors ?? []) a.capture(); this.#face(player.yaw); });
     this.time = 0; this.fallen = 0;
   }
 
   #others() { const mine = this.you?.who ?? kitOf(store.profile.equipped).who; return Object.keys(SALVAGERS).filter((w) => w !== mine); }
-  get shown() { return this.duels.active ? [this.you, this.foe] : [this.you, ...this.walkers]; }
+  get shown() { return this.duels.active ? this.duels.actors : [this.you, ...this.walkers]; }
 
   start(options) {
     this.last = options;
@@ -85,13 +88,13 @@ export class HarborMode {
     hud.clear(); $('hud').hidden = false;
     this.follow.camera.aspect = innerWidth / innerHeight; this.follow.camera.updateProjectionMatrix();
     duels.progress = store.profile.progress;
-    if (options.kind === 'explore') { duels.stop(); this.toStart(); } else {
+    if (options.kind === 'explore') { duels.stop(); this.player.weapon.equip(gunItem('rivet')); this.toStart(); } else {
       const foes = this.#others();
-      duels.start(foes.includes(settings.foe) ? settings.foe : foes[Math.floor(Math.random() * foes.length)], !!options.ranked);
-      this.foe.capture();
+      duels.start(foes.includes(settings.foe) ? settings.foe : foes[Math.floor(Math.random() * foes.length)], !!options.ranked, options.custom ? structuredClone(settings.duel) : null);
+      for (const a of this.duels.actors) a.capture();
       this.#face(this.player.yaw);
     }
-    for (const a of this.actors) { const on = this.shown.includes(a); a.show(on); if (a !== this.foe) sim.actors.get(a.player.id).active = on; }
+    for (const a of this.actors) { const on = this.shown.includes(a); a.show(on); if (a === you || this.walkers.includes(a)) sim.actors.get(a.player.id).active = on; }
     this.root.visible = true;
   }
 
@@ -136,9 +139,12 @@ export class HarborMode {
     const look = input.takeLook(dt, player.aiming);
     if (!paused) follow.turn(look.x, look.y);
     for (const a of this.shown) a.draw(dt, alpha);
-    const solid = follow.update(dt, you.drawn, player, settings);
-    you.salvager.setFade(solid);
-    if (solid <= 0.4) you.gun.visible = false;
+    // Knocked out while your team fights on: watch one of them.
+    const seen = player.alive || !duels.active ? you : duels.mates.find((a) => a === this.watched && a.player.alive) ?? duels.mates.find((a) => a.player.alive) ?? you;
+    if (seen !== this.watched) { this.watched?.salvager.setFade(1); this.watched = seen; follow.pivot = null; }
+    const solid = follow.update(dt, seen.drawn, seen.player, settings);
+    seen.salvager.setFade(solid);
+    if (solid <= 0.4) seen.gun.visible = false;
     this.aimAt = follow.hookPoint(you.drawn, player);
     this.shootAt = follow.shotPoint(you.drawn, player);
     const moving = paused ? 0 : dt;
@@ -146,9 +152,9 @@ export class HarborMode {
     this.effects.update(moving, follow.camera);
     for (const c of this.courses) { c.group.visible = !duels.active; c.draw(this.time); }
     stage.dive(follow.under);
-    stage.follow(you.drawn);
+    stage.follow(seen.drawn);
     stage.render(follow.camera);
-    this.hud.update(dt, player, { yaw: follow.yaw, fov: follow.camera.fov, aimAt: this.aimAt, blocked: this.#blocked(), course: duels.active ? null : this.courses.find((c) => c.running), score: this.#score(), stats: () => [...debugLines(this.app), `bot skill ${duels.active ? duels.skill.toFixed(2) : 'none'}`].join('\n') });
+    this.hud.update(dt, player, { yaw: follow.yaw, fov: follow.camera.fov, aimAt: this.aimAt, blocked: this.#blocked(), course: duels.active ? null : this.courses.find((c) => c.running), score: this.#score(), camera: follow.camera, mates: duels.active ? duels.mates : [], watching: seen === you ? null : SALVAGERS[seen.who], stats: () => [...debugLines(this.app), `bot skill ${duels.active ? duels.skill.toFixed(2) : 'none'}`].join('\n') });
   }
 
   /** Is something close by in the way of a shot at the crosshair? */
@@ -156,12 +162,13 @@ export class HarborMode {
     const { player } = this;
     if (!Weapon.canUse(player)) return false;
     const at = this.shootAt, p = player.position, hit = player.weapon.trace(player, Weapon.direction(player, at));
-    return !!hit && !player.others(hit.collider.handle) && hit.timeOfImpact < Math.hypot(at.x - p.x, at.y - p.y - 1.5, at.z - p.z) - 1.2;
+    return !!hit && !hit.owner && !player.others(hit.collider.handle) && hit.timeOfImpact < Math.hypot(at.x - p.x, at.y - p.y - 1.5, at.z - p.z) - 1.2;
   }
   #score() {
     const { duels, foe } = this, d = duels.duel;
     if (!d) return null;
     const left = Math.max(0, Math.ceil(d.phase === 'fight' ? d.clock : 0)), clock = `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`;
+    if (duels.custom) { const [a, b] = d.sides.map((s) => s.filter((p) => p.alive).length); return { you: `Your team, ${a} left`, now: `${d.score[0]} : ${d.score[1]}`, foe: `${b} left, other team${d.phase === 'fight' ? `   ${clock}` : ''}` }; }
     return { you: 'You', now: `${d.score[0]} : ${d.score[1]}`, foe: `${SALVAGERS[foe.who]}, ${duels.tier}${d.phase === 'fight' ? `   ${clock}` : ''}` };
   }
 }
