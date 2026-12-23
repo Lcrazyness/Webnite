@@ -1,6 +1,5 @@
 // The lobby backdrop: your character on a headland above the island, with your party beside you.
 import * as THREE from 'three';
-import { createIsland } from '../../shared/world/island/island.js';
 import { itemOf, kitOf } from '../../shared/rules/profile.js';
 import { store } from '../core/store.js';
 import { Actor } from '../game/actor.js';
@@ -14,29 +13,34 @@ function stand(x, z, y, yaw) {
     swimming: { diving: false }, grapple: { phase: 'idle', hook: null }, body: { floor: () => null }, inventory: null, emote: null, emoteTime: 0,
   };
 }
-const SPOTS = [[0, 0], [-1.35, -0.85], [1.35, -0.85], [2.55, -1.7]], LOOKS = ['juno', 'tobin', 'bartholomew'];
+const SPOTS = [[0, 0], [-1.32, -1.1], [1.6, -1.0], [2.95, -1.9]], LOOKS = ['juno', 'tobin', 'bartholomew'];
 
 export class LobbyScene {
-  look = 'island';
+  look = 'dusk';
 
   constructor(app, view, water) {
     this.app = app;
     this.view = view; this.water = water;
     this.root = new THREE.Group(); app.stage.scene.add(this.root);
-    const { terrain } = createIsland();
-    // A grassy shoulder of Candle Cliff looking south over the island.
-    this.at = { x: -118, z: 122 }; this.at.y = terrain.at(this.at.x, this.at.z) + 3;
-    this.yaw = Math.atan2(-0.62, 0.78);
-    const s = Math.sin(this.yaw), c = Math.cos(this.yaw), { x, y, z } = this.at;
-    const base = new THREE.Group();
-    const disc = new THREE.Mesh(new THREE.CylinderGeometry(4.4, 3.4, 1.1, 40), new THREE.MeshToonMaterial({ color: '#2E6FC4' })), top = new THREE.Mesh(new THREE.CylinderGeometry(4.15, 4.3, 0.1, 40), new THREE.MeshToonMaterial({ color: '#2F74C8' })), rim = new THREE.Mesh(new THREE.TorusGeometry(4.25, 0.07, 8, 64).rotateX(Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#C9F1FF' }));
-    const stem = new THREE.Mesh(new THREE.CylinderGeometry(2.4, 1.2, 9, 24), new THREE.MeshToonMaterial({ color: '#1F4E90' })); stem.position.y = -5.6;
-    disc.position.y = -0.65; top.position.y = -0.05; top.receiveShadow = disc.receiveShadow = true;
-    base.add(disc, top, rim, stem); base.position.set(x - s * 0.7, y, z - c * 0.7);
-    this.root.add(base);
+    this.at = { x: 0, y: 0, z: 0 }; this.yaw = 0;
+    const s = 0, c = 1, { x, y, z } = this.at;
+    // Wet paving: the set again, upside down, seen through a dark see-through floor.
+    const set = new THREE.Mesh(shapeOf('prop', 'plaza'), gearMaterial()), mirror = new THREE.Mesh(set.geometry, set.material), floor = new THREE.Mesh(new THREE.PlaneGeometry(140, 90).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#4A3B74', transparent: true, opacity: 0.88 }));
+    set.scale.setScalar(0.62); mirror.scale.set(0.62, -0.62, 0.62); set.position.z = mirror.position.z = -5.5; floor.position.set(0, -0.02, -20); floor.renderOrder = 1;
+    const sun = new THREE.Mesh(new THREE.CircleGeometry(3.1, 48), new THREE.MeshBasicMaterial({ color: '#FFF3DC', fog: false })), halo = new THREE.Mesh(new THREE.CircleGeometry(9, 48), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, vertexShader: 'varying vec2 at; void main() { at = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }', fragmentShader: 'varying vec2 at; void main() { float d = 1.0 - min(1.0, length(at - 0.5) * 2.0); gl_FragColor = vec4(1.0, 0.86, 0.72, d * d * 0.75); }' }));
+    sun.position.set(14.5, 13.2, -62); halo.position.set(14.5, 13.2, -61.8);
+    this.root.add(set, mirror, floor, sun, halo);
+    // One pad each for you and three teammates. Pads in use glow.
+    this.pads = SPOTS.map(([a, b], i) => {
+      const g = new THREE.Group(), big = i ? 0.62 : 0.85, plate = new THREE.Mesh(new THREE.CylinderGeometry(big, big * 1.04, 0.07, 48), new THREE.MeshToonMaterial({ color: '#8E84B8' })), face = new THREE.Mesh(new THREE.CircleGeometry(big * 0.94, 48).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#29E3EE' })), glow = new THREE.Mesh(new THREE.CylinderGeometry(big * 0.96, big * 0.96, 1.5, 48, 1, true), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, uniforms: { k: { value: 0 } }, vertexShader: 'varying float h; void main() { h = uv.y; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }', fragmentShader: 'varying float h; uniform float k; void main() { gl_FragColor = vec4(0.35, 0.75, 1.0, pow(1.0 - h, 2.0) * 0.55 * k); }' }));
+      plate.position.y = -0.045; face.position.y = -0.005; glow.position.y = 0.75; face.receiveShadow = true; for (const m of [plate, face, glow]) m.renderOrder = 2;
+      g.add(plate, face, glow); g.position.set(a, 0, b); g.userData = { face, glow }; this.root.add(g);
+      return g;
+    });
+    this.anchors = new THREE.Vector3();
     this.seats = SPOTS.map(([a, b], i) => {
       const p = stand(x + c * a + s * b, z - s * a + c * b, y, this.yaw + [0, 0.12, -0.12, -0.2][i]);
-      const kit = i ? { who: LOOKS[i - 1] } : kitOf(store.profile.equipped), actor = new Actor(p, kit.who, i * 3, kit);
+      const kit = i ? { who: LOOKS[i - 1] } : kitOf(store.profile.equipped), actor = new Actor(p, kit.who, i * 3, kit); p.position.y += 0.01;
       this.root.add(actor.salvager.model);
       return actor;
     });
@@ -72,6 +76,12 @@ export class LobbyScene {
   frame(place) { this.place = place; if (place === 'lobby') { this.turn = 0; this.preview(null); } }
   start() { this.root.visible = true; this.seats[0].player.emote = null; }
   leave() { this.root.visible = false; }
+
+  /** Play the first emote on your wheel. */
+  dance() { const me = this.seats[0].player, item = itemOf(store.profile.equipped.emotes[0]); if (me.emote) { me.emote = null; return; } if (item) { me.emote = item.move; this.emoteFrom = this.time; } }
+
+  /** Where something above seat `i` lands on screen, in CSS pixels. */
+  screen(i, high) { const [a, b] = SPOTS[i], v = this.anchors.set(a, high, b).project(this.camera); return [(v.x + 1) / 2 * innerWidth, (1 - v.y) / 2 * innerHeight]; }
   step() {}
 
   draw(dt) {
@@ -93,13 +103,12 @@ export class LobbyScene {
     if (this.showTrail && Math.random() < dt * 40) { const a = this.time * 3; this.trails.add(at.x + Math.cos(a) * 0.7, at.y + ((this.time * 0.9) % 2.1), at.z + Math.sin(a) * 0.7, { color: this.showTrail[Math.floor(Math.random() * this.showTrail.length)], size: 0.09, life: 1.1 }); }
     this.trails.update(dt);
     // The camera stands in front, drifts a little, and leaves room for the panels.
-    const f = this.focus, sway = Math.sin(this.time * 0.22) * 0.05, wide = Math.min(1, camera.aspect / 1.7), far = (5.3 + (this.party > 2 ? 1.6 : this.party > 1 ? 0.7 : 0)) * (1 - f) + 6.0 * f, a = yaw + sway, s = Math.sin(a), c = Math.cos(a);
-    const side = (this.party > 1 ? 0 : 0.15) * (1 - f) + (this.place === 'shop' ? -1.8 : -1.25) * f * wide, high = 1.18 + 0.05 * Math.sin(this.time * 0.31);
-    const lx = at.x + c * side, lz = at.z - s * side;
-    camera.position.set(lx + s * far, at.y + high + 0.32, lz + c * far);
-    camera.lookAt(lx, at.y + high - 0.12, lz);
-    this.view.update(dt);
-    this.water.update(dt, []);
+    const f = this.focus, a = 0, wide = Math.min(1, camera.aspect / 1.7), far = 5.9 + 0.5 * f, side = (0.42 * (1 - f) + (this.place === 'shop' ? -1.8 : -1.25) * f) * wide, high = 1.12;
+    camera.position.set(side + Math.sin(a) * far, high + 0.22, Math.cos(a) * far);
+    camera.lookAt(side, high - 0.1, 0);
+    this.pads.forEach((g, i) => { const on = i < this.party, { face, glow } = g.userData; g.visible = !close || !i; face.material.color.set(on ? (i ? '#8FE8FF' : '#29E3EE') : '#8D83B0'); glow.material.uniforms.k.value = on ? 0.8 + 0.2 * Math.sin(this.time * 2 + i) : 0; glow.visible = on; });
+    this.view.group.visible = this.water.group.visible = false;
+    this.onFrame?.();
     stage.dive(false);
     stage.follow(at);
     stage.render(camera);

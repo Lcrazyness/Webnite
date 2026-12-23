@@ -89,7 +89,7 @@ export function hearMatch(mode) {
 
   events.on('vehicleBroke', ({ vehicle }) => { const { x, y, z } = vehicle; if (!vehicle.lastBy) { play('boom', { at: vehicle, far: 200 }); trails.ring(x, y + 0.6, z, 26, 5, { color: '#FFB347', size: 0.7, life: 0.55, tall: 2, vy: 3 }); } });
   events.on('crashed', ({ vehicle, hard }) => play('metal', { at: vehicle, volume: Math.min(1, hard / 14) }));
-  mine('vehicleEntered', ({ vehicle }) => { play('metal', { volume: 0.4 }); hud.say(`Driving the ${vehicle.rules.name}`); });
+  mine('vehicleEntered', ({ vehicle }) => { play('metal', { volume: 0.4 }); });
   mine('vehicleLeft', () => engine(null));
   mine('cardTaken', ({ of }) => { play('pickup'); hud.announce(`${of.name}'s card`, 'Take it to a reboot tower. They are marked on the map', 'supply'); });
   events.on('relaunched', ({ player: p, by }) => { if (!team(p)) return; play('victory', { volume: 0.5 }); hud.announce(`${p.name} is back`, by === player ? '' : `Rebooted by ${by.name}`, 'supply'); if (p === player) mode.back(); });

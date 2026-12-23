@@ -117,7 +117,7 @@ export class IslandView {
     texture.colorSpace = THREE.SRGBColorSpace; texture.minFilter = THREE.LinearMipmapLinearFilter; texture.magFilter = THREE.LinearFilter; texture.generateMipmaps = true; texture.anisotropy = 4; texture.needsUpdate = true;
     this.map = paintMap(island, ground);
     this.group.add(terrainMesh(island.terrain, texture));
-    const material = toonMaterial(), leaves = toonMaterial(), m = new THREE.Matrix4(), e = new THREE.Euler(0, 0, 0, 'YXZ'), q = new THREE.Quaternion(), color = new THREE.Color();
+    const material = toonMaterial(), leaves = toonMaterial({ leaves: true }), m = new THREE.Matrix4(), e = new THREE.Euler(0, 0, 0, 'YXZ'), q = new THREE.Quaternion(), color = new THREE.Color();
     this.sway = { value: 0 };
     this.slots = [];
     const by = Map.groupBy(island.parts.map((p, i) => [p, i]), ([p]) => p.shape);

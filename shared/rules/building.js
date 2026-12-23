@@ -59,6 +59,8 @@ export class Building {
     const x = (i + 0.5) * T, z = (j + 0.5) * T;
     if (kind === 'ramp' || kind === 'wall') { if (pitch > 0.55) q += kind === 'wall' ? 4 : 0; } else if (kind === 'floor') { if (pitch > 0.35) q += 4; } else q += 4;
     const plan = { kind, i, j, q, turn: way, mask: NONE };
+    // Looking up asks for the next storey; with nothing to stand it on, build at this level instead.
+    if (kind === 'wall' && pitch > 0.55 && !this.#held(plan)) plan.q -= 4;
     plan.ok = Math.hypot(x - p.x, z - p.z) < reach + T && !this.#taken(plan) && this.#held(plan);
     return plan;
   }

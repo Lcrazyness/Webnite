@@ -34,6 +34,7 @@ const P = {
   shirt: '<path d="M8 3L2 6.500l2 5 2.500-1V21h11V10.500l2.500 1 2-5L16 3a4 4 0 0 1-8 0z"/>',
   plus: '<path d="M10 3h4v7h7v4h-7v7h-4v-7H3v-4h7z"/>',
   wall: '<path fill-rule="evenodd" d="M2.500 4h19v16h-19zM4.500 6v3h6V6zm8 0v3h7V6zm-8 5v3h9v-3zm11 0v3h4v-3zm-11 5v2h4v-2zm6 0v2h9v-2z"/>', ramp: '<path d="M2 20L20 4h2v16z"/>', floor: '<path d="M7 7h13.500L17 17.500H1.500z"/>', roof: '<path d="M12 4l10.500 14h-21z"/>',
+  sliders: '<path d="M3 7h7v-2.500h3V7h8v2.500h-8V12h-3V9.500H3zM3 15.500h11V13h3v2.500h4V18h-4v2.500h-3V18H3z"/>',
   box: '<path d="M3 8.500l2-4h14l2 4V20H3zM10 11v3h4v-3z"/>', dice: '<path fill-rule="evenodd" d="M3 3h18v18H3zm4.500 3a1.500 1.500 0 1 0 0 3 1.500 1.500 0 0 0 0-3zm9 9a1.500 1.500 0 1 0 0 3 1.500 1.500 0 0 0 0-3zM12 10.500a1.500 1.500 0 1 0 0 3 1.500 1.500 0 0 0 0-3z"/>',
 };
 export const icon = (name, cls = '') => { const s = document.createElement('span'); s.className = `icon ${cls}`; s.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true" fill="currentColor">${P[name] ?? P.star}</svg>`; return s; };

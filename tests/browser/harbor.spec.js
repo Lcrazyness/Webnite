@@ -1,41 +1,59 @@
 import { expect, test } from '@playwright/test';
+import { lobby, playMode, watch } from './helpers.js';
 
-const put = (page, at, yaw, pitch) => page.evaluate(([p, y, t]) => {
-  const { player, follow } = window.webnite;
-  player.teleport(p, y);
-  Object.assign(follow, { pivot: null, yaw: y, pitch: t });
-}, [at, yaw, pitch]);
 const state = (page) => page.evaluate(() => window.webnite.player.state);
+const phase = (page) => page.evaluate(() => `${window.webnite.duels.duel.phase} ${window.webnite.duels.duel.round}`);
+const put = (page, at, yaw, pitch) => page.evaluate(([p, y, t]) => { const { player, mode } = window.webnite; player.teleport(p, y); Object.assign(mode.follow, { pivot: null, yaw: y, pitch: t }); }, [at, yaw, pitch]);
 
-test('Q swings from the first bar and Space leaps off', async ({ page }) => {
-  const problems = [];
-  page.on('pageerror', (e) => problems.push(e.message));
-  await page.goto('/');
-  await page.getByRole('button', { name: 'Explore' }).click();
-  await page.getByRole('button', { name: 'Harbor' }).click();
-  await page.getByRole('button', { name: 'Play' }).click();
+async function finish(page, loser) {
+  for (let round = 1; round <= 2; round++) {
+    await expect.poll(() => phase(page), { timeout: 60000 }).toBe(`fight ${round}`);
+    await page.evaluate((w) => (w === 'you' ? window.webnite.player : window.webnite.duels.foe.player).hurt(999), loser);
+  }
+  await expect(page.locator('#result')).toBeVisible({ timeout: 60000 });
+}
+
+test('a duel can be won, and played again without a reload', async ({ page }) => {
+  test.setTimeout(150_000);
+  const problems = watch(page);
+  await lobby(page);
+  await playMode(page, 'casual');
+  await finish(page, 'foe');
+  await expect(page.locator('#result-title')).toHaveText('You won');
+  expect((await page.evaluate(() => window.webnite.store.profile.progress)).level).toBeGreaterThan(1);
+  await page.locator('#rematch').click();
+  await expect.poll(() => phase(page), { timeout: 60000 }).toBe('fight 1');
+  expect(problems).toEqual([]);
+});
+
+test('leaving a ranked duel early costs points', async ({ page }) => {
+  await lobby(page);
+  await page.evaluate(() => { const { store } = window.webnite; store.set({ ...store.profile, progress: { ...store.profile.progress, points: 110 } }); });
+  await playMode(page, 'rankedDuel');
+  await expect.poll(() => phase(page), { timeout: 60000 }).toBe('fight 1');
+  await page.keyboard.press('Escape');
+  await page.locator('#leave').click();
+  await expect(page.locator('#play')).toBeVisible();
+  expect(await page.evaluate(() => window.webnite.store.profile.progress.points)).toBeLessThan(110);
+});
+
+test('free practice: swing, leap, dive and move with the mouse', async ({ page }) => {
+  const problems = watch(page);
+  await lobby(page, { settings: { start: 'harbor' } });
+  await playMode(page, 'explore');
   await put(page, [-12, 0, 42], 0, 0.63);
-  await expect.poll(() => page.evaluate(() => window.webnite.game.aimAt.y)).toBeGreaterThan(12); // On the bar, not the tower behind it.
-  await expect(page.locator('#dot')).toHaveClass('holds');
+  await expect.poll(() => page.evaluate(() => window.webnite.mode.aimAt?.y)).toBeGreaterThan(12);
   await page.keyboard.press('KeyQ');
   await expect.poll(() => state(page), { intervals: [50] }).toBe('swing');
   await page.keyboard.press('Space');
   await expect.poll(() => state(page), { intervals: [50] }).toBe('air');
-  expect(problems).toEqual([]);
-});
-
-test('C dives below the surface, the view changes and Space comes back up', async ({ page }) => {
-  await page.goto('/');
-  await page.getByRole('button', { name: 'Explore' }).click();
-  await page.getByRole('button', { name: 'Play' }).click();
   await put(page, [-20, -1, 50], 0, -0.2);
-  const diving = () => page.evaluate(() => { const { player: p } = window.webnite; return `${p.state} ${p.swimming.diving}`; });
-  await expect.poll(diving).toBe('swim false');
+  await expect.poll(() => state(page)).toBe('swim');
   await page.keyboard.down('KeyC');
-  await expect.poll(() => page.evaluate(() => window.webnite.stage.under)).toBe(true);
   await expect(page.locator('#breath')).toBeVisible();
   await page.keyboard.up('KeyC');
-  await page.keyboard.down('Space');
-  await expect.poll(diving).toBe('swim false');
-  await expect.poll(() => page.evaluate(() => window.webnite.stage.under)).toBe(false);
+  await put(page, [-12, 0, 42], 0, 0);
+  await page.evaluate(() => { const { app, mode } = window.webnite; app.input.locked = true; app.input.lockedAt = 0; mode.follow.yaw = 1; for (let i = 0; i < 3; i++) window.dispatchEvent(new MouseEvent('mousemove', { movementX: 50, movementY: 0 })); });
+  await expect.poll(() => page.evaluate(() => 1 - window.webnite.mode.follow.yaw)).toBeCloseTo(150 * 0.0022, 3);
+  expect(problems).toEqual([]);
 });

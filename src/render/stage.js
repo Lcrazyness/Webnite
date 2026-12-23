@@ -5,7 +5,8 @@ const DEEP = '#1F5F68', SHADOW = 36;
 /** The harbor keeps its misty print look; the island is bright and clear. */
 const LOOKS = {
   harbor: { haze: '#9DB3B8', mid: '#7E9FA8', high: '#4F7A86', near: 30, far: 120, sky: '#BCD3DC', ground: '#85776A', fill: 2.25, sun: '#FFF0D8', power: 2.6, shadow: 36 },
-  island: { haze: '#BFE4F7', mid: '#7CC4F2', high: '#3D8FE0', near: 90, far: 560, sky: '#DDF1FF', ground: '#9C9478', fill: 2.5, sun: '#FFF3D6', power: 3.0, shadow: 64 },
+  island: { haze: '#F6CDBB', mid: '#C3AFDC', high: '#5C82D8', near: 90, far: 560, sky: '#F4E6F2', ground: '#A58A74', fill: 2.4, sun: '#FFE2B4', power: 3.0, shadow: 64 },
+  dusk: { haze: '#FF9FC0', mid: '#C763C8', high: '#35287F', near: 26, far: 95, sky: '#F3C4F2', ground: '#5A4690', fill: 2.5, sun: '#FFD0A0', power: 2.7, shadow: 36 },
   storm: { haze: '#6B3FA8', mid: '#50309A', high: '#2A1A66', near: 8, far: 150, sky: '#C9A8FF', ground: '#5A4A80', fill: 2.1, sun: '#E8D0FF', power: 1.5, shadow: 64 },
 };
 

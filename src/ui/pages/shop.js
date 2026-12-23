@@ -9,7 +9,7 @@ import { h, icon } from '../dom.js';
 const state = { pick: null };
 export function shopPage({ scene, refresh, go }) {
   const { profile } = store, stock = shopFor(Date.now()), { bundle } = stock, has = (id) => profile.owned.includes(id), left = Math.max(0, stock.endsAt - Date.now()), hours = Math.floor(left / 36e5);
-  state.pick ??= stock.featured[0].id;
+  if (!state.pick) { state.pick = stock.featured[0].id; queueMicrotask(() => scene.preview(state.pick)); }
   const now = itemOf(state.pick), choose = (id) => { state.pick = id; scene.preview(id); refresh(); };
   const purchase = async (id, name, price, art) => {
     const missing = price - store.profile.cogs;

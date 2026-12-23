@@ -29,7 +29,7 @@ export function drawMap(g, view, { picture, match, player, subject, marker, ping
   for (const v of match.vehicles.all) if (!v.broken) { g.fillStyle = v.riders.includes(player) ? '#FFE14D' : '#FFFFFF'; g.strokeStyle = 'rgba(8,20,45,.9)'; g.lineWidth = w / 300; const a = w / 95; g.fillRect(X(v.x) - a, Y(v.z) - a * 0.6, a * 2, a * 1.2); g.strokeRect(X(v.x) - a, Y(v.z) - a * 0.6, a * 2, a * 1.2); }
   for (const t of match.towers) { g.save(); g.translate(X(t.x), Y(t.z)); g.rotate(Math.PI / 4); g.fillStyle = t.cool > match.time ? '#7C8AA5' : '#7FE0F2'; g.strokeStyle = 'rgba(8,20,45,.9)'; g.lineWidth = w / 200; g.fillRect(-w / 80, -w / 80, w / 40, w / 40); g.strokeRect(-w / 80, -w / 80, w / 40, w / 40); g.restore(); }
   if (names) {
-    g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = `800 ${w / 40}px "Barlow Condensed", sans-serif`; g.lineWidth = w / 170; g.lineJoin = 'round';
+    g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = `800 ${w / 40}px "Archivo", sans-serif`; g.lineWidth = w / 170; g.lineJoin = 'round';
     for (const p of match.island.places) { g.strokeStyle = 'rgba(8,20,45,.85)'; g.fillStyle = '#FFFFFF'; g.strokeText(p.name, X(p.x), Y(p.z)); g.fillText(p.name, X(p.x), Y(p.z)); }
   }
   if (marker) pin(g, X(marker.x), Y(marker.z), w / 30, '#FFE14D');

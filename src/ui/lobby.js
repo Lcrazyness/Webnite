@@ -14,7 +14,7 @@ import { $, h, icon } from './dom.js';
 import { careerPage } from './pages/career.js';
 import { lockerPage } from './pages/locker.js';
 import { passPage } from './pages/pass.js';
-import { questRow, questsPage } from './pages/quests.js';
+import { questsPage } from './pages/quests.js';
 import { settingsPage } from './pages/settings.js';
 import { shopPage } from './pages/shop.js';
 
@@ -30,10 +30,10 @@ export const MODES = {
   rankedDuel: { name: 'Ranked duel', text: 'One bot, with your rank at stake', art: ['#5A2A6B', '#C36AC9', '#FFD9A6'], group: 'Harbor' },
   explore: { name: 'Free practice', text: 'Swing, swim and run the courses', art: ['#1E6B4A', '#6BCF8E', '#F3FFC8'], group: 'Harbor' },
 };
-const TABS = { play: 'Play', locker: 'Locker', shop: 'Item shop', pass: 'Battle pass', quests: 'Quests', career: 'Career', settings: 'Settings' };
+const TABS = { play: 'Play', shop: 'Shop', locker: 'Locker', pass: 'Passes', quests: 'Quests', career: 'Career', settings: 'Settings' };
 const PAGES = { play: playPage, locker: lockerPage, shop: shopPage, pass: passPage, quests: questsPage, career: careerPage, settings: settingsPage };
 const NEWS = [
-  { title: 'Battle royale is here', text: '100 drop, one is left. Loot, build and stay ahead of the storm.', go: null, art: ['#2B63D9', '#51B7FF', '#FFE58A'] },
+  { title: 'Dusk on the boardwalk', text: 'A new lobby, buggies, boats and reboot towers.', go: null, art: ['#2B63D9', '#51B7FF', '#FFE58A'] },
   { title: 'Season 1: High Tide', text: '25 tiers of outfits, gliders and emotes, with a free track.', go: 'pass', art: ['#1C0B3F', '#6A2BC2', '#E08AFF'] },
   { title: 'Fresh stock every day', text: 'Spend the Cogs you earn. No real money anywhere.', go: 'shop', art: ['#5A1B3C', '#E8653A', '#FFD27A'] },
 ];
@@ -74,8 +74,8 @@ export class Lobby {
 
   bar() {
     const { profile } = store, { progress: p } = profile, tier = tierOfPass(profile), dots = { locker: profile.fresh.length, quests: Object.values(questsFor(profile, Date.now())).flat().filter((q) => !q.claimed && q.have >= q.goal).length };
-    this.top.replaceChildren(h('strong.logo', 'WEBNITE'), h('nav', { 'aria-label': 'Pages' }, Object.entries(TABS).map(([id, name]) => h(`button${this.page === id ? '.on' : ''}`, { 'data-tab': id, 'aria-current': this.page === id ? 'page' : null, onclick: () => this.go(id) }, h('span', name), dots[id] ? h('i.fresh', String(dots[id])) : null))),
-      h('button.wallet', { title: 'Cogs, earned by playing', 'aria-label': `${profile.cogs} Cogs. Open the shop`, onclick: () => this.go('shop') }, icon('cog'), h('b', { id: 'cogs' }, profile.cogs.toLocaleString('en'))),
+    this.top.replaceChildren(h('nav', { 'aria-label': 'Pages' }, Object.entries(TABS).map(([id, name]) => h(`button${this.page === id ? '.on' : ''}`, { 'data-tab': id, 'aria-current': this.page === id ? 'page' : null, onclick: () => this.go(id) }, h('span', name), dots[id] ? h('i.fresh', String(dots[id])) : null))),
+      h('button.wallet', { title: 'Cogs, earned by playing', 'aria-label': `${profile.cogs} Cogs. Open the shop`, onclick: () => this.go('shop') }, icon('cog'), h('b', { id: 'cogs' }, profile.cogs.toLocaleString('en')), h('span', 'Cogs')),
       h('button.who', { 'aria-label': `${profile.name}, level ${p.level}. Open career`, onclick: () => this.go('career') }, bannerOf(itemOf(profile.equipped.banner)), h('span', h('b', profile.name), h('small', { id: 'title-note' }, `Level ${p.level}, pass tier ${tier}`), h('i.track', h('i', { style: { transform: `scaleX(${p.xp / needed(p.level)})` } })))));
   }
 
@@ -117,7 +117,7 @@ function newsCard(ui) {
 }
 
 function playPage(ui) {
-  const { profile } = store, { lobby } = ui, { daily } = questsFor(profile, Date.now()), m = MODES[settings.mode], rules = royale.modes[settings.mode], ranked = !!rules?.ranked || settings.mode === 'rankedDuel', team = rules?.team ?? 1, skill = tierOf(botSkill(profile.progress, ranked)), rank = rankOf(profile.progress.points);
+  const { profile } = store, { lobby } = ui, m = MODES[settings.mode], rules = royale.modes[settings.mode], ranked = !!rules?.ranked || settings.mode === 'rankedDuel', team = rules?.team ?? 1, skill = tierOf(botSkill(profile.progress, ranked)), rank = rankOf(profile.progress.points);
   ui.scene.party = team;
   const set = (key, v) => { settings[key] = v; saveSettings(); ui.refresh(); };
   if (choosing) {
@@ -127,13 +127,18 @@ function playPage(ui) {
   const foes = Object.keys(SALVAGERS);
   const extra = settings.mode === 'casual' || settings.mode === 'rankedDuel' ? h('label.choice', h('span', 'Opponent'), h('select', { id: 'foe', onchange: (e) => set('foe', e.target.value) }, h('option', { value: 'any', selected: settings.foe === 'any' }, 'Surprise me'), foes.map((w) => h('option', { value: w, selected: settings.foe === w }, `${SALVAGERS[w]}, ${PEOPLE[w].style.toLowerCase()}`))))
     : settings.mode === 'explore' ? h('label.choice', h('span', 'Start at'), h('select', { id: 'start', onchange: (e) => set('start', e.target.value) }, Object.entries(testGrounds.starts).map(([id, s]) => h('option', { value: id, selected: settings.start === id }, s.name)))) : null;
-  return h('div.page.home',
-    h('div.side', newsCard(ui), h('section.sheet', h('header', h('h2', 'Daily quests'), h('button.link', { onclick: () => ui.go('quests') }, 'See all')), daily.map((q) => questRow(q, ui.refresh, true)))),
-    h('div.tag.mine', bannerOf(itemOf(profile.equipped.banner), profile.progress.level), h('b', profile.name)),
-    h('div.launch', team > 1 ? h('p.party', icon('person'), `Bots fill the other ${team - 1 === 1 ? 'place' : `${team - 1} places`} on your team`) : null,
-      lobby.finding ? h('div.finding', h('b', 'Filling the island'), h('span', { id: 'found', role: 'status' }, `${lobby.finding.n} of 100`), h('small', 'You and 99 bots'), h('button.btn', { id: 'cancel', onclick: () => lobby.cancel() }, 'Cancel'))
-        : [h('button.modecard', { id: 'mode', style: { background: `linear-gradient(120deg, ${m.art[0]}, ${m.art[1]})` }, onclick: () => { choosing = true; ui.refresh(); lobby.body.querySelector('.mode.on')?.focus(); } }, h('small', m.group), h('b', m.name), h('span', m.text), h('em', 'Change')), extra,
-          h('p.skill', ranked ? `${rank.name} ${rank.within}/${rank.size}. ` : '', `Bot skill: ${skill}`), h('button.playbtn', { id: 'play', 'data-first': true, onclick: () => lobby.find() }, 'Play')]),
-    h('div.foot', h('button.btn', { onclick: () => ask({ title: 'Playing with friends', text: 'WEBNITE runs fully on your computer, so everyone you meet is a bot. Playing with real people needs a game server that is not running yet.', yes: 'OK', no: null }) }, icon('person'), 'Friends')));
+  const size = ['solo', 'duos', 'trios', 'squads'], next = size[team], more = (n) => { set('mode', size[Math.min(3, n)]); };
+  const tags = [h('div.tagline', bannerOf(itemOf(profile.equipped.banner), profile.progress.level), h('div', h('b', profile.name), h('small', lobby.finding ? 'Ready' : 'Not ready')))];
+  for (let i = 1; i < 4; i++) tags.push(i < team ? h('div.tagline.bot', h('div', h('b', 'Bot teammate'), h('small', 'Ready'))) : lobby.finding || !next ? null : h('button.plus', { 'data-slot': i, 'aria-label': `Add a bot teammate. Switches to ${MODES[size[team]].name}`, title: 'Add a bot teammate', onclick: () => more(team) }, icon('plus')));
+  ui.scene.onFrame = () => { if (lobby.page !== 'play' || lobby.root.hidden) return; tags.forEach((el, i) => { if (!el) return; const [x, y] = ui.scene.screen(i, el.classList.contains('plus') ? 1.15 : 2.02), top = lobby.body.offsetTop; el.style.transform = `translate(${Math.round(x)}px,${Math.round(y - top)}px) translate(-50%,-100%)`; }); };
+  const p = profile.progress;
+  return h('div.page.home', h('div.tags', tags),
+    h('div.side', newsCard(ui)),
+    h('div.launch', lobby.finding ? h('div.finding', h('b', 'Filling the island'), h('span', { id: 'found', role: 'status' }, `${lobby.finding.n} of 100`), h('small', 'You and 99 bots'), h('button.btn', { id: 'cancel', onclick: () => lobby.cancel() }, 'Cancel'))
+      : [h('h1', settings.mode === 'zero' ? 'Battle royale zero build' : settings.mode === 'ranked' ? 'Battle royale ranked' : m.group), h('p.skill', ranked ? `${rank.name} ${rank.within}/${rank.size}. ` : '', `Bots: ${skill}`), extra,
+        h('button.modecard', { id: 'mode', title: m.text, onclick: () => { choosing = true; ui.refresh(); lobby.body.querySelector('.mode.on')?.focus(); } }, icon('sliders'), h('b', m.name)),
+        h('button.playbtn', { id: 'play', 'data-first': true, onclick: () => lobby.find() }, 'Play')]),
+    h('button.lvl', { 'aria-label': `Level ${p.level}. Open career`, style: { '--k': `${(p.xp / needed(p.level)) * 360}deg` }, onclick: () => ui.go('career') }, h('span', h('small', 'LVL'), h('b', String(p.level)))),
+    h('div.hints', h('button', { onclick: () => ask({ title: 'Playing with friends', text: 'WEBNITE runs fully on your computer, so everyone you meet is a bot. Playing with real people needs a game server that is not running yet.', yes: 'OK', no: null }) }, icon('person'), 'Friends'), h('button', { onclick: () => ui.scene.dance() }, icon('bolt'), 'Emote'), h('button', { onclick: () => ui.go('quests') }, icon('star'), 'Quests')));
 }
 playPage.place = 'lobby';

@@ -25,9 +25,10 @@ float ditherAt(vec2 p) {
 /**
  * Toon material shared by scenery and characters.
  * @param {{color?: THREE.ColorRepresentation, character?: boolean}} options
+ * `leaves` fades out close to the camera.
  * `character` reads the model's style UVs (outline width, glow), adds rim light and can fade.
  */
-export function toonMaterial({ color = '#ffffff', character = false, style = null } = {}) {
+export function toonMaterial({ color = '#ffffff', character = false, style = null, leaves = false } = {}) {
   const material = new THREE.MeshToonMaterial({ color, gradientMap: bands, vertexColors: true });
   material.userData.fade = { value: 1 };
   material.onBeforeCompile = (shader) => {
@@ -46,6 +47,8 @@ export function toonMaterial({ color = '#ffffff', character = false, style = nul
         float grey = dot(turned, vec3(0.3, 0.55, 0.15));
         turned = max(mix(vec3(grey), turned, uStyle.y) * uStyle.z, 0.0) * uTint;
         diffuseColor.rgb = mix(cc, turned, cloth);`);
+    // Leaves right in front of the lens melt away so they never hide the player.
+    if (leaves) shader.fragmentShader = shader.fragmentShader.replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>\nif (ditherAt(gl_FragCoord.xy) > smoothstep(2.8, 5.0, length(vViewPosition))) discard;');
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `#include <common>\nvarying float vGlow;\nuniform float uFade;\n${GRAIN}\n${DITHER}`)
       .replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>\nif (uFade < 1.0 && ditherAt(gl_FragCoord.xy) > uFade) discard;')
@@ -58,7 +61,7 @@ export function toonMaterial({ color = '#ffffff', character = false, style = nul
         outgoingLight *= 0.955 + 0.09 * grain;
         #include <opaque_fragment>`);
   };
-  material.customProgramCacheKey = () => (character ? (style ? 'toon-styled' : 'toon-character') : 'toon-scenery');
+  material.customProgramCacheKey = () => (character ? (style ? 'toon-styled' : 'toon-character') : leaves ? 'toon-leaves' : 'toon-scenery');
   return material;
 }
 

@@ -1,5 +1,6 @@
 // Every held, worn and found object, built from simple shapes in code. Long things point along +Z from the grip.
 import * as THREE from 'three';
+import { plaza } from './plaza.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { outlineMaterial, toonMaterial } from './toon.js';
 
@@ -126,6 +127,7 @@ const VEHICLES = {
 };
 PROPS.tower = (s) => s.post(1.7, 0.22, IRON, 0, 0.11, 0, 1.9, 8).post(1.2, 0.18, '#2E6FC4', 0, 0.3, 0, 1.4, 8).post(0.32, 2.6, STEEL, 0, 1.6, 0, 0.42, 8).ring(0.75, 0.09, '#FFD23C', 0, 3.1, 0, Q).ball(0.42, GLASS, 0, 3.1, 0, 1, 1, 1, 2).box(0.8, 0.6, 0.2, '#2E6FC4', 0, 1.2, 0.42, -0.3).box(0.64, 0.42, 0.06, GLASS, 0, 1.24, 0.52, -0.3);
 PROPS.card = (s) => s.box(0.42, 0.6, 0.05, '#FFD23C', 0, 0.5, 0).box(0.34, 0.5, 0.07, '#2E6FC4', 0, 0.5, 0).ball(0.1, '#FFFFFF', 0, 0.6, 0, 1, 1, 0.6).box(0.24, 0.14, 0.09, '#FFFFFF', 0, 0.4, 0);
+PROPS.plaza = plaza;
 const SETS = { vehicle: VEHICLES, gun: GUNS, pick: PICKS, heal: HEALS, back: BACKS, glider: GLIDERS, prop: PROPS }, built = new Map();
 
 /** @param {'gun' | 'pick' | 'heal' | 'back' | 'glider' | 'prop'} set @returns {THREE.BufferGeometry} shared, do not change */

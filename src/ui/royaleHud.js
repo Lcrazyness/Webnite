@@ -27,7 +27,7 @@ export class RoyaleHud {
     e.mini = h('canvas', { width: 300, height: 300, 'aria-label': 'Minimap' }); this.miniCtx = e.mini.getContext('2d');
     e.map = h('canvas', { width: 900, height: 900, onclick: (ev) => this.#mark(ev), 'aria-label': 'Island map. Click to place a marker' }); this.mapCtx = e.map.getContext('2d');
     e.strip = h('div.strip'); for (let a = -360; a < 720; a += 15) e.strip.append(h(`span${a % 45 ? '' : '.main'}`, { style: { left: `${a * 4}px` } }, DIRS[(a + 720) % 360] ?? String((a + 720) % 360)));
-    const stat = (name, key, label) => h('div.stat', { title: label }, icon(name), (e[key] = h('b', '0')));
+    const stat = (name, key, label) => h(`div.stat.${key}`, { title: label }, icon(name), (e[key] = h('b', '0')));
     e.slots = Array.from({ length: items.slots + 1 }, (_, i) => { const s = { root: h('div.slot') }; s.img = h('img', { alt: '' }); s.count = h('b'); s.key = h('kbd'); s.root.append(s.img, s.count, s.key); s.i = i; return s; });
     e.kinds = KINDS.map((k) => { const b = { root: h('div.piece', icon(k)), key: h('kbd') }; b.root.append(b.key); return b; });
     e.mats = MATS.map((m) => { const b = { root: h('div.mat'), n: h('b', '0'), img: h('img', { alt: m }) }; b.root.append(b.img, b.n); return b; });
@@ -36,7 +36,7 @@ export class RoyaleHud {
       (e.team = h('div.team')),
       h('div.top', (e.compass = h('div.compass', e.strip, h('i.needle'))), (e.degrees = h('b.degrees', '0'))),
       (e.news = h('div.news', { role: 'status' }, (e.newsBig = h('strong')), (e.newsSmall = h('span')))),
-      h('div.corner', h('div.mini', e.mini, (e.miniKey = h('kbd'))), h('div.stats', stat('clock', 'timer', 'Storm timer'), stat('person', 'left', 'Players left'), stat('target', 'elims', 'Your eliminations')), h('p.leftline', (e.leftText = h('span'))), (e.fps = h('p.fps', { hidden: true }))),
+      h('div.corner', h('div.mini', e.mini, (e.miniKey = h('kbd'))), h('div.stats', stat('clock', 'timer', 'Storm timer'), stat('person', 'left', 'Players left'), stat('skull', 'elims', 'Your eliminations')), h('p.leftline', (e.leftText = h('span'))), (e.fps = h('p.fps', { hidden: true }))),
       (e.cross = h('div.cross', h('i'), h('i'), h('i'), h('i'), h('em'), (e.hit = h('div.hit')))), (e.arrows = h('div.arrows')),
       (e.floats = h('div.floats')), (e.pins = h('div.pins')),
       (e.prompt = h('div.prompt', { hidden: true }, (e.promptKey = h('kbd')), (e.promptImg = h('img', { alt: '' })), h('div', (e.promptName = h('b')), (e.promptMore = h('small'))), (e.promptBar = h('i.fill')))),
@@ -46,7 +46,7 @@ export class RoyaleHud {
       (e.say = h('p.say', { role: 'status' })),
       (e.vitals = h('div.vitals', h('div.bar.sh', icon('shield'), h('div.track', (e.shield = h('i'))), (e.shieldN = h('b', '0'))), h('div.bar.hp', icon('heart'), h('div.track', (e.health = h('i'))), (e.healthN = h('b', '100'))))),
       (e.ammo = h('div.ammo', { hidden: true }, (e.mag = h('b')), (e.spare = h('span')), (e.gunName = h('small')))),
-      (e.hands = h('div.hands', (e.building = h('div.building', e.kinds.map((k) => k.root))), h('div.mats', e.mats.map((m) => m.root), (e.matKey = h('kbd'))), h('div.slots', e.slots.map((s) => s.root)))),
+      (e.hands = h('div.hands', (e.building = h('div.building', e.kinds.map((k) => k.root))), h('div.mats', e.mats.map((m) => m.root), (e.matKey = h('kbd'))), h('div.slots', (e.heldName = h('b.heldname')), e.slots.map((s) => s.root)))),
       (e.watch = h('div.watch', { hidden: true }, h('small', 'Spectating'), (e.watchName = h('b')), h('span.row', h('button.btn', { onclick: () => mode.onAction('previous') }, 'Previous'), h('button.btn', { onclick: () => mode.onAction('next') }, 'Next'), h('button.btn.yellow', { onclick: () => mode.app.toLobby() }, 'Return to lobby')))),
       (e.big = h('div.bigmap', { hidden: true }, h('div.sheet', h('header', h('h2', 'Island map'), h('span', 'Click to set a marker')), e.map))),
       (e.bag = h('div.bagsheet', { hidden: true })), (e.wheel = h('div.wheel', { hidden: true })),
@@ -75,10 +75,10 @@ export class RoyaleHud {
 
   /* ---- Messages ---- */
   say(text) { this.e.say.textContent = text; this.sayTime = 2.6; this.e.say.classList.add('on'); }
-  announce(big, small, kind = '') { const { e } = this; e.newsBig.textContent = big; e.newsSmall.textContent = small; e.news.className = `news on ${kind}`; this.newsTime = kind === 'elim' ? 2.2 : 4.5; }
+  announce(big, small, kind = '') { const { e } = this; if (!e.over.hidden) return; e.newsBig.textContent = big; e.newsSmall.textContent = small; e.news.className = `news on ${kind}`; this.newsTime = kind === 'elim' ? 2.2 : 4.5; }
   place(name) { this.announce(name, 'Found a new place', 'place'); }
   feed({ by, player, how, word, mine }) {
-    const who = (p) => h(`b${p === this.mode.player ? '.you' : ''}`, p.name), row = h(`p${mine ? '.mine' : ''}`);
+    const who = (p) => h(`b${p === this.mode.player ? '.you' : ''}${p === player ? '.victim' : ''}`, p.name), row = h(`p${mine ? '.mine' : ''}`);
     if (by && by !== player) row.append(who(by), ` ${word} `, who(player), how && howText(how) ? ` ${howText(how)}` : ''); else row.append(who(player), word === 'knocked' ? ' was knocked' : ` was eliminated ${howText(how)}`);
     this.e.feed.append(row);
     while (this.e.feed.children.length > 6) this.e.feed.firstChild.remove();
@@ -100,7 +100,7 @@ export class RoyaleHud {
   struck(from) { let a = this.arrows.find((x) => x.life <= 0); if (!a && this.arrows.length < 4) { a = { el: h('i') }; this.e.arrows.append(a.el); this.arrows.push(a); } a ??= this.arrows[0]; Object.assign(a, { x: from.x, z: from.z, life: 1.3 }); }
   pain(amount) { this.painNow = Math.min(1, this.painNow + amount / 60); }
   target(thing) { this.shot = thing; this.objectTime = 1.6; }
-  over(won) { const { e } = this; e.over.hidden = false; e.over.className = `over ${won ? 'won' : 'lost'}`; e.over.replaceChildren(h('strong', won ? 'Victory Royale' : 'Eliminated'), h('span', won ? 'Last one standing' : 'Better luck next drop')); e.over.firstChild.textContent = won ? '#1 Victory' : 'Eliminated'; }
+  over(won) { const { e } = this; e.news.classList.remove('on'); e.over.hidden = false; e.over.className = `over ${won ? 'won' : 'lost'}`; e.over.replaceChildren(h('strong', won ? '#1 Victory' : 'Eliminated'), h('span', won ? 'Last one standing' : 'Better luck next drop')); }
 
   /* ---- Panels ---- */
   panel(name) { const { e } = this; e.big.hidden = name !== 'map'; e.bag.hidden = name !== 'bag'; if (name === 'bag') this.#bag(); if (name === 'map') this.mapSlow = 0; }
@@ -168,7 +168,7 @@ export class RoyaleHud {
     set(e.timer, waiting ? clock(match.clock) : storm.done ? '0:00' : clock(storm.clock)); e.timer.parentElement.classList.toggle('moving', !waiting && storm.state === 'shrink');
     set(e.left, match.living.length); set(e.elims, player.score.elims);
     const teams = match.mode.team > 1 ? `, ${match.teamsLeft} teams` : '';
-    set(e.leftText, waiting ? 'Match starts soon' : `${match.living.length} players left${teams}`);
+    set(e.leftText, waiting ? 'Match starts soon' : `${match.living.length} ${match.living.length === 1 ? 'player' : 'players'} left${teams.replace(/\b1 teams/, '1 team')}`);
     e.fps.hidden = !settings.showFps; if (settings.showFps) set(e.fps, `${Math.round(1000 / this.mode.app.loop.frameMs)} fps`);
     e.stormy.style.opacity = !waiting && !player.aboard && storm.beyond(subject.position) > 0 ? 1 : 0;
     e.health.style.transform = `scaleX(${health.now / 100})`; e.shield.style.transform = `scaleX(${health.armor / 100})`;
@@ -185,6 +185,7 @@ export class RoyaleHud {
     e.kinds.forEach((k, i) => k.root.classList.toggle('on', s.build === KINDS[i])); e.building.classList.toggle('active', !!(s.build || s.edit));
     e.mats.forEach((m, i) => { set(m.n, inventory.mats[MATS[i]]); m.root.classList.toggle('on', !!s.build && s.mat === MATS[i]); m.root.classList.toggle('low', !!s.build && s.mat === MATS[i] && inventory.mats[MATS[i]] < items.build.cost); });
     const gun = weapon.spec;
+    set(e.heldName, s.build || s.edit ? 'Building' : inventory.held ? describe(inventory.held).name : 'Pickaxe');
     e.ammo.hidden = !gun || !!s.build; if (gun) { set(e.mag, weapon.reloading ? '…' : weapon.ammo); set(e.spare, weapon.spare === Infinity ? '' : `/ ${weapon.spare}`); set(e.gunName, weapon.reloading ? 'Reloading' : gun.name); e.ammo.classList.toggle('low', weapon.ammo <= gun.magazine * 0.25); }
     e.using.hidden = !subject.using && !weapon.reloading;
     if (subject.using) { set(e.usingName, items.heals[subject.using.type].name); e.usingBar.style.transform = `scaleX(${subject.using.time / subject.using.seconds})`; } else if (weapon.reloading) { set(e.usingName, 'Reloading'); e.usingBar.style.transform = `scaleX(${weapon.reloaded})`; }
@@ -210,7 +211,7 @@ export class RoyaleHud {
     }
     e.prompt.hidden = !name;
     if (!name) return;
-    e.prompt.classList.toggle('low', !!(build || edit || player.vehicle));
+    e.prompt.classList.toggle('low', !!(build || edit || player.vehicle)); e.prompt.classList.toggle('ride', !!player.vehicle);
     set(e.promptKey, k); set(e.promptName, name); set(e.promptMore, more); e.promptImg.hidden = !img; if (img && e.promptImg.src !== img) e.promptImg.src = img; e.prompt.style.setProperty('--r', color || '#FFFFFF'); e.promptBar.style.transform = `scaleX(${fill})`;
   }
 }

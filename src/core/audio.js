@@ -1,21 +1,25 @@
 // Every sound is made here with the Web Audio API; there are no recordings. Sounds in the world pan and fade with distance.
 import { settings } from './settings.js';
 
-let ctx, out, buses, hiss, ear = { x: 0, z: 0, yaw: 0 }, song = null;
-const last = new Map();
+/** `kit` is the context nodes are made in: the live one, or an offline one while a clip is rendered. */
+let ctx, kit, out, buses, hiss, ear = { x: 0, z: 0, yaw: 0 }, song = null;
+const last = new Map(), clips = new Map();
+const MOST = 28;
+let voices = 0;
 
 /** Browsers only allow sound after a click or key. */
 export function wake() {
   if (!ctx) {
     const Audio = window.AudioContext ?? window.webkitAudioContext;
     if (!Audio) return;
-    ctx = new Audio();
+    ctx = kit = new Audio();
     out = ctx.createDynamicsCompressor(); out.threshold.value = -14; out.ratio.value = 5; out.connect(ctx.destination);
     buses = Object.fromEntries(['effects', 'music', 'interface'].map((k) => { const g = ctx.createGain(); g.connect(out); return [k, g]; }));
     hiss = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
     const d = hiss.getChannelData(0); let seed = 7;
     for (let i = 0; i < d.length; i++) { seed = (seed * 16807) % 2147483647; d[i] = seed / 1073741823.5 - 1; }
     volumes();
+    renderClips();
   }
   if (ctx.state === 'suspended') ctx.resume();
 }
@@ -24,14 +28,14 @@ export function listenFrom(p, yaw) { ear = { x: p.x, z: p.z, yaw }; }
 
 /** A swept tone. */
 function tone(to, t, { f = 440, f2 = f, d = 0.1, v = 0.2, type = 'sine', wait = 0, rise = 0.004 }) {
-  const o = ctx.createOscillator(), g = ctx.createGain(), a = t + wait;
+  const o = kit.createOscillator(), g = kit.createGain(), a = t + wait;
   o.type = type; o.frequency.setValueAtTime(f, a); o.frequency.exponentialRampToValueAtTime(Math.max(20, f2), a + d);
   g.gain.setValueAtTime(0.0001, a); g.gain.linearRampToValueAtTime(v, a + rise); g.gain.exponentialRampToValueAtTime(0.0008, a + d);
   o.connect(g).connect(to); o.start(a); o.stop(a + d + 0.02);
 }
 /** A burst of filtered noise. */
 function burst(to, t, { f = 2000, f2 = f, d = 0.12, v = 0.3, q = 0.7, type = 'lowpass', wait = 0 }) {
-  const n = ctx.createBufferSource(), b = ctx.createBiquadFilter(), g = ctx.createGain(), a = t + wait;
+  const n = kit.createBufferSource(), b = kit.createBiquadFilter(), g = kit.createGain(), a = t + wait;
   n.buffer = hiss; n.loop = true;
   b.type = type; b.Q.value = q; b.frequency.setValueAtTime(f, a); b.frequency.exponentialRampToValueAtTime(Math.max(40, f2), a + d);
   g.gain.setValueAtTime(v, a); g.gain.exponentialRampToValueAtTime(0.0008, a + d);
@@ -90,8 +94,9 @@ const SOUNDS = {
 
 /** @param {string} name @param {{at?: {x: number, z: number}, bus?: string, volume?: number, gap?: number, far?: number}} options `gap` is the least time between two of the same */
 export function play(name, { at = null, bus = 'effects', volume = 1, gap = 0.03, far = 90 } = {}) {
-  if (!ctx || ctx.state !== 'running' || !SOUNDS[name] || settings.master === 0) return;
-  const t = ctx.currentTime;
+  if (!ctx || ctx.state !== 'running' || settings.master === 0) return;
+  const t = ctx.currentTime, clip = clips.get(name);
+  if (!clip || (voices >= MOST && bus === 'effects')) return;
   if (t - (last.get(name) ?? -9) < gap) return;
   let to = buses[bus];
   if (at) {
@@ -101,8 +106,23 @@ export function play(name, { at = null, bus = 'effects', volume = 1, gap = 0.03,
     if (d > 1) { const pan = ctx.createStereoPanner(); pan.pan.value = Math.max(-0.85, Math.min(0.85, (-Math.cos(ear.yaw) * dx + Math.sin(ear.yaw) * dz) / d)); pan.connect(to); to = pan; }
   }
   last.set(name, t);
-  const g = ctx.createGain(); g.gain.value = volume; g.connect(to);
-  SOUNDS[name](g, t);
+  const g = ctx.createGain(), n = ctx.createBufferSource();
+  g.gain.value = volume; g.connect(to); n.buffer = clip; n.connect(g); n.start(t);
+  voices++;
+  n.onended = () => { voices--; n.disconnect(); g.disconnect(); if (to !== buses[bus]) to.disconnect(); };
+}
+
+/** Render every sound once. Playing a clip takes three nodes; building it live took up to twenty, and a big fight could crash the tab. */
+async function renderClips() {
+  const Offline = window.OfflineAudioContext ?? window.webkitOfflineAudioContext, rate = ctx.sampleRate;
+  for (const name in SOUNDS) {
+    const off = new Offline(1, Math.ceil(rate * 2.6), rate);
+    kit = off; SOUNDS[name](off.destination, 0); kit = ctx;
+    const whole = await off.startRendering(), d = whole.getChannelData(0);
+    let end = d.length; while (end > 400 && Math.abs(d[end - 1]) < 0.0006) end--;
+    const clip = ctx.createBuffer(1, end, rate); clip.copyToChannel(d.subarray(0, end), 0);
+    clips.set(name, clip);
+  }
 }
 
 /** A calm looping tune for the lobby, written a bar at a time. */
