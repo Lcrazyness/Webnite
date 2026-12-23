@@ -2,7 +2,7 @@
 
 ## Not tested
 - **Frame rate on real graphics hardware.** Development used software rendering, which says nothing about real speed.
-- **Difficulty against people.** Bots were balanced against each other in simulated duels, not against a person.
+- **Difficulty against people.** Bot aim was measured against a simulated target, not a person.
 - **Feel.** Speeds, heights and timings match the plan in tests. Whether they feel right needs a person playing.
 - **Controllers.** The code is written, but no controller was available.
 - **Firefox, Edge and Safari.** Only Chromium was tested.
@@ -10,12 +10,10 @@
 ## Short of the plan
 - Characters have 8,850 to 9,536 triangles; the target is about 8,000. They have no lower levels of detail yet.
 - Characters use painted vertex colors, not a texture sheet.
-- Each salvager has one idle pose with small variations. The other idles, emotes and victory poses come with milestone 8.
+- Each salvager has one idle pose with small variations. Knocked players have no crawling pose.
 - The three walkers in Explore follow fixed rounds and do not fight. Only the duel opponent does.
-- Bots do not grapple, swim or climb onto blocks; they walk, jump and slide.
-- There is no sound, key remapping or controller menu navigation yet. These are planned for milestone 9.
-
-- Nothing marks the edge of the open water. T returns you to the start.
+- Bots do not drive. Early in a match they often miss each other on purpose, so the match lasts.
+- There is no online play.
 
 ## Small flaws
 - Level and rank are stored in the browser, so clearing its data resets them and they can be edited.

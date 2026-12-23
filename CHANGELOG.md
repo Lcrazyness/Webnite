@@ -1,5 +1,29 @@
 # Changelog
 
+## 0.5.0 (2026-12-22): Playtest fixes
+
+### Added
+- An island about 2.5 times larger, with ten new places.
+- New models for the buggy, hauler, skiff, parked cars, chests, ammo boxes and supply drops. Wheels roll and steer.
+- A No build switch for every battle royale mode.
+- One Shield Tonic for everyone still in, 30 seconds after the airship leaves.
+- Bots build walls, ramps and boxes, cut windows to shoot through, gather materials, take cover and use high ground, more often and better as skill rises.
+
+### Changed
+- Every heal now reaches 100 health or 100 shield.
+- Beginner bots miss far more and react later.
+- Bots notice and fight each other at any point in the match.
+
+### Fixed
+- On slow graphics, unfinished frames piled up until the game froze or ran out of memory. No more than two now wait at once.
+- Cars getting stuck in walls, climbing them, bouncing off light touches and shaking while driving.
+- Graphics memory left behind after each match.
+
+## 0.4.0 (2026-12-22): Battle royale
+
+- 100-player matches with looting, building, storm, vehicles, teams, reviving and reboots.
+- New lobby, shop, locker, pass, quests, career, settings, sound and controller support.
+
 ## 0.3.0 (2026-12-22): Milestone 3, one weapon and one bot
 
 ### Added

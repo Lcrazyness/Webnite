@@ -97,3 +97,15 @@ test('explains a missing WebGL 2', async ({ page }) => {
   await page.goto('/');
   await expect(page.getByRole('alert')).toContainText('WebGL 2');
 });
+
+test('the No build switch works in every battle royale mode and is remembered', async ({ page }) => {
+  await lobby(page);
+  await page.locator('#no-build').click();
+  await expect(page.locator('#no-build')).toHaveAttribute('aria-checked', 'true');
+  for (const mode of ['duos', 'squads', 'ranked', 'solo']) {
+    await page.locator('#mode').click(); await page.locator(`[data-mode="${mode}"]`).click();
+    expect(await page.evaluate(() => window.webnite.app.lobby.options())).toEqual({ kind: 'royale', mode, noBuild: true });
+  }
+  await page.reload();
+  await expect(page.locator('#no-build')).toHaveAttribute('aria-checked', 'true');
+});

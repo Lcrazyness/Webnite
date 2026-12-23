@@ -63,9 +63,9 @@ export class Bot {
       if (o.team === player.team || o.aboard || o.safe) continue;
       if (!o.brain && o !== player.lastHitBy && o !== this.foe && (match.time - (o.landedAt ?? match.time) < mercy || this.#crowded(o))) continue;
       const d = flat(o.position, p);
-      if (d > (o.brain ? 2.5 + (sightMeters - 2.5) * temper : sightMeters) || d > near + 8) continue;
+      if (d > (o.brain ? 28 + (sightMeters - 28) * temper : sightMeters) || d > near + 8) continue;
       const off = Math.abs(angleTo(this.yaw, Math.atan2(o.position.x - p.x, o.position.z - p.z)));
-      if (off > 65 * RAD && d > 5 && o !== this.foe) continue;
+      if (off > 80 * RAD && d > 9 && o !== this.foe) continue; // Anyone this close is noticed, even from behind.
       const score = d + (o === this.foe ? -10 : 0) + (o.knocked ? 40 : 0);
       if (score < near) { near = score; best = o; }
     }
@@ -77,7 +77,7 @@ export class Bot {
     } else {
       this.seen = 0; this.age += dt;
       if (this.age > this.ability.memorySeconds) { this.known = null; this.foe = null; }
-      if (!this.known) for (const n of match.pace.noises) if (match.time - n.at < 0.5 && (n.player.brain ? temper > 0.5 : !this.#crowded(n.player)) && n.player.team !== player.team && Math.hypot(n.x - p.x, n.z - p.z) < n.r) { this.known = { x: n.x + (random() - 0.5) * 8, y: n.y, z: n.z + (random() - 0.5) * 8 }; this.foe = n.player; this.age = 1; break; }
+      if (!this.known) for (const n of match.pace.noises) if (match.time - n.at < 0.5 && (n.player.brain ? temper > 0.5 || Math.hypot(n.x - p.x, n.z - p.z) < 30 : !this.#crowded(n.player)) && n.player.team !== player.team && Math.hypot(n.x - p.x, n.z - p.z) < n.r) { this.known = { x: n.x + (random() - 0.5) * 8, y: n.y, z: n.z + (random() - 0.5) * 8 }; this.foe = n.player; this.age = 1; break; }
     }
     if (player.lastHitBy && player.lastHitAt > this.hitAt) { this.fear = 1; if (!this.known || this.age > 1) { const q = player.lastHitBy.position; this.known = { x: q.x, y: q.y, z: q.z }; this.foe = player.lastHitBy; this.age = 0.6; } }
     this.hitAt = player.lastHitAt ?? 0;
@@ -312,7 +312,7 @@ export class Bot {
     } else if (this.goal && !this.path.length && this.goal.extra) { yaw = Math.atan2(this.goal.x - p.x, this.goal.z - p.z); if (this.goalKind === 'harvest') pitch = Math.atan2(Math.min(this.goal.extra.y, p.y + 1.4) - p.y - eyeHeight(player), Math.max(1, flat(this.goal, p))); }
     wobble.time -= dt;
     if (wobble.time <= 0) {
-      const size = (this.foe?.brain ? ability.aimErrorDegrees * (2.4 - 1.5 * match.pace.temper) : ability.missPeopleDegrees) * persona.steady * RAD * (1 + 0.9 * Math.exp(-this.settled * 1.5)) * (player.aiming ? 0.75 : 1), a = random() * 6.28, r = Math.sqrt(random()) * size;
+      const size = (this.foe?.brain ? ability.aimErrorDegrees * (4.6 - 3.6 * match.pace.temper) : ability.missPeopleDegrees) * persona.steady * RAD * (1 + 0.9 * Math.exp(-this.settled * 1.5)) * (player.aiming ? 0.75 : 1), a = random() * 6.28, r = Math.sqrt(random()) * size;
       wobble.tx = Math.cos(a) * r; wobble.ty = Math.sin(a) * r * 0.6; wobble.time = 0.18 + random() * 0.3;
     }
     wobble.x += (wobble.tx - wobble.x) * Math.min(1, 7 * dt); wobble.y += (wobble.ty - wobble.y) * Math.min(1, 7 * dt);

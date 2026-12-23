@@ -17,7 +17,7 @@ import { loadSalvager, SALVAGERS } from './render/salvager.js';
 import { Stage } from './render/stage.js';
 import { setupThumbs } from './render/thumbs.js';
 import { Water } from './render/water.js';
-import { curtain, liftCurtain } from './ui/dialog.js';
+import { ask, curtain, liftCurtain } from './ui/dialog.js';
 import { $, h } from './ui/dom.js';
 import { Lobby, MODES } from './ui/lobby.js';
 import { padMenu } from './ui/navigate.js';
@@ -146,6 +146,7 @@ async function start() {
     const app = new App(stage);
     await app.build(bar);
     addEventListener('resize', () => app.resize());
+    $('view').addEventListener('webglcontextlost', () => { app.loop.paused = true; app.input.setActive(false); ask({ title: 'The graphics card stopped', text: 'The browser lost its connection to the graphics card. Your progress is saved. Reload to keep playing.', yes: 'Reload', no: null }).then(() => location.reload()); });
     // Let go of the keys when the page is hidden, and stop the match.
     document.addEventListener('visibilitychange', () => { if (document.hidden) app.pause(); });
     if (import.meta.env.DEV) window.webnite = { app, store, settings, get player() { return app.mode.player; }, get duels() { return app.harbor?.duels; }, get match() { return app.royale.match; }, get mode() { return app.mode; } };
@@ -153,6 +154,8 @@ async function start() {
     app.loop.start();
     $('boot').remove();
     $('play')?.focus();
+    const gl = stage.renderer.getContext(), info = gl.getExtension('WEBGL_debug_renderer_info'), card = info ? String(gl.getParameter(info.UNMASKED_RENDERER_WEBGL)) : '';
+    if (!navigator.webdriver && /swiftshader|llvmpipe|software|basic render/i.test(card)) ask({ title: 'Hardware acceleration is off', text: 'Your browser is drawing without the graphics card, so the game will be very slow. Turn on graphics acceleration in the browser settings, then restart the browser.', yes: 'OK', no: null });
   } catch (e) { console.error(e); fail(`The game could not start. ${e.message}`); }
 }
 start();

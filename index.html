@@ -4,6 +4,10 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>WEBNITE</title>
+  <script>
+    // GitHub Pages can serve this source page as it is, which cannot run. Send visitors to the finished build instead.
+    addEventListener('DOMContentLoaded', () => { if (location.hostname.endsWith('.github.io') && document.querySelector('script[src="/src/main.js"]')) location.replace('playable/WEBNITE.html'); });
+  </script>
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='4' fill='%231E56D0'/><path d='M12 9h8l2 4v8H10v-8z' fill='%23F2A93B' stroke='%2314181C' stroke-width='2'/><path d='M2 27q5-5 10 0t10 0 8 0' fill='none' stroke='%23EDE3CC' stroke-width='3'/></svg>">
   <link rel="stylesheet" href="/src/ui/style.css">
 </head>

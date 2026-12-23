@@ -82,9 +82,24 @@ export class Stage {
     this.scene.fog.far = under ? 30 : this.now.far;
   }
 
+  /**
+   * True while the graphics card still has two pictures to finish. Without this a slow one collects a queue
+   * of frames that grows to seconds of delay and gigabytes of memory, until the tab dies.
+   */
+  #behind() {
+    const gl = this.renderer.getContext(), queue = this.queue ??= [];
+    while (queue.length && gl.getSyncParameter(queue[0], gl.SYNC_STATUS) === gl.SIGNALED) gl.deleteSync(queue.shift());
+    if (queue.length >= 2 && performance.now() - this.sent < 3000) return true;
+    if (queue.length > 4) gl.deleteSync(queue.shift());
+    this.sent = performance.now();
+    return false;
+  }
+
   render(camera) {
+    if (this.#behind()) return;
     this.sky.position.copy(camera.position); 
     this.renderer.render(this.scene, camera);
+    const gl = this.renderer.getContext(), sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0); if (sync) this.queue.push(sync); gl.flush();
   }
 }
 

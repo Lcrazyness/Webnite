@@ -27,3 +27,6 @@ No outside models, textures, sounds, music or fonts are used. Text uses fonts al
 | @gltf-transform/core, extensions, functions | 4.5.1 | MIT |
 | meshoptimizer | 1.3.0 | MIT |
 | Blender Python module (bpy) | 5.0.1 | GPL. Used to make the models; it does not affect their license |
+
+## Font
+Archivo, by The Archivo Project Authors, from `@fontsource-variable/archivo`. SIL Open Font License 1.1.

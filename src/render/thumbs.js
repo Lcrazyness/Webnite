@@ -4,12 +4,12 @@ import { Animator } from './animator.js';
 import { gearMaterial, inkMaterial, shapeOf } from './gear.js';
 import { createSalvager } from './salvager.js';
 
-const SIZE = 192, cache = new Map();
+const SIZE = 192, FINE = 384, cache = new Map();
 let renderer, target, scene, camera;
 
 export function setupThumbs(from) {
   renderer = from;
-  target = new THREE.WebGLRenderTarget(SIZE, SIZE, { samples: 4, colorSpace: THREE.SRGBColorSpace });
+  target = new THREE.WebGLRenderTarget(FINE, FINE, { colorSpace: THREE.SRGBColorSpace });
   scene = new THREE.Scene();
   scene.add(new THREE.HemisphereLight('#EAF6FF', '#8A7F78', 2.6));
   const sun = new THREE.DirectionalLight('#FFF4E0', 2.6); sun.position.set(2, 4, 5); scene.add(sun);
@@ -25,14 +25,16 @@ function photograph(object, view) {
   const was = renderer.getRenderTarget(), shadow = renderer.shadowMap.enabled, color = renderer.getClearColor(new THREE.Color()), alpha = renderer.getClearAlpha();
   renderer.shadowMap.autoUpdate = false;
   renderer.setRenderTarget(target); renderer.setClearColor(0x000000, 0); renderer.clear(); renderer.render(scene, camera);
-  const px = new Uint8Array(SIZE * SIZE * 4);
-  renderer.readRenderTargetPixels(target, 0, 0, SIZE, SIZE, px);
+  const px = new Uint8Array(FINE * FINE * 4);
+  renderer.readRenderTargetPixels(target, 0, 0, FINE, FINE, px);
   renderer.setRenderTarget(was); renderer.setClearColor(color, alpha); renderer.shadowMap.autoUpdate = true; renderer.shadowMap.enabled = shadow;
   scene.remove(object);
-  const canvas = document.createElement('canvas'); canvas.width = canvas.height = SIZE;
-  const g = canvas.getContext('2d'), image = g.createImageData(SIZE, SIZE), row = SIZE * 4;
-  for (let y = 0; y < SIZE; y++) image.data.set(px.subarray((SIZE - 1 - y) * row, (SIZE - y) * row), y * row);
+  // Taken at twice the size and shrunk, which smooths the edges without multisampling.
+  const big = document.createElement('canvas'), canvas = document.createElement('canvas'); big.width = big.height = FINE; canvas.width = canvas.height = SIZE;
+  const g = big.getContext('2d'), image = g.createImageData(FINE, FINE), row = FINE * 4;
+  for (let y = 0; y < FINE; y++) image.data.set(px.subarray((FINE - 1 - y) * row, (FINE - y) * row), y * row);
   g.putImageData(image, 0, 0);
+  const small = canvas.getContext('2d'); small.imageSmoothingQuality = 'high'; small.drawImage(big, 0, 0, SIZE, SIZE);
   return canvas.toDataURL();
 }
 
@@ -48,6 +50,13 @@ export function thumb(set, name, wrap = null) {
     cache.set(key, photograph(group, VIEWS[set]));
   }
   return cache.get(key);
+}
+
+/** Take every picture a match can need while the loading screen is up, not in the middle of a fight. */
+export function thumbsFor(guns, heals, wrap) {
+  for (const g of guns) { thumb('gun', g); if (wrap) thumb('gun', g, wrap); }
+  for (const x of heals) thumb('heal', x);
+  for (const x of ['ammo', 'wood', 'stone', 'metal']) thumb('prop', x);
 }
 
 const still = { state: 'ground', yaw: 0, lookYaw: 0, pitch: 0, velocity: { x: 0, y: 0, z: 0 }, crouched: false, aiming: false, gun: null, climb: null, diving: false, rope: null, position: new THREE.Vector3(), floorAt: () => null };

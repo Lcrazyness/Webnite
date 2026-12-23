@@ -1,5 +1,6 @@
 // A battle royale on the page: joins the match, draws it, and turns your keys into actions.
 import * as THREE from 'three';
+import guns from '../../config/weapons.json' with { type: 'json' };
 import items from '../../config/items.json' with { type: 'json' };
 import royale from '../../config/royale.json' with { type: 'json' };
 import { fillWithBots } from '../../shared/royale/fill.js';
@@ -17,6 +18,7 @@ import { hearMatch } from '../game/royaleFeedback.js';
 import { Effects } from '../render/effects.js';
 import { Field } from '../render/field.js';
 import { SALVAGERS } from '../render/salvager.js';
+import { thumbsFor } from '../render/thumbs.js';
 import { Trails } from '../render/trails.js';
 import { RoyaleHud } from '../ui/royaleHud.js';
 import { showSummary } from '../ui/summary.js';
@@ -50,6 +52,7 @@ export class RoyaleMode {
     this.kit = kitOf(profile.equipped);
     const you = this.player = match.join('you', profile.name, () => this.#command());
     you.persona = this.kit.who;
+    thumbsFor(Object.keys(guns.types), Object.keys(items.heals), this.kit.wrap);
     match.pace.focus = you;
     fillWithBots(match, this.skill);
     for (const p of match.players) { p.kit = p === you ? this.kit : outfit(p); p.view = null; }
