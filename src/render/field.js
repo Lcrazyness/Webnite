@@ -5,6 +5,7 @@ import royale from '../../config/royale.json' with { type: 'json' };
 import guns from '../../config/weapons.json' with { type: 'json' };
 import { describe } from '../../shared/rules/inventory.js';
 import { PIECES, shapes } from '../../shared/rules/building.js';
+import { lite, onLite } from './lite.js';
 import { gearMaterial, inkMaterial, shapeOf } from './gear.js';
 import { toonMaterial } from './toon.js';
 import { WHEELS } from './vehicles.js';
@@ -22,6 +23,8 @@ function skin(kind) {
 }
 const white = (g) => { g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(g.attributes.position.count * 3).fill(1), 3)); return g; };
 
+/** Build materials without their pictures. */
+const PLAIN = { wood: '#DDB07A', stone: '#C4BBB4', metal: '#C6D6E3' };
 const PAINT = ['#E8502F', '#2F86E8', '#F2B632', '#3FAE5A', '#9A4FD8', '#F4F1E6'];
 
 export class Field {
@@ -29,7 +32,7 @@ export class Field {
     this.group = new THREE.Group();
     const box = white(new THREE.BoxGeometry(1, 1, 1)), tip = white(new THREE.ConeGeometry(Math.SQRT1_2, 1, 4, 1).rotateY(Math.PI / 4));
     this.builds = Object.fromEntries(['wood', 'stone', 'metal'].map((mat) => {
-      const material = toonMaterial(); material.map = skin(mat);
+      const material = toonMaterial(), map = skin(mat); onLite(material, (low) => { material.map = low ? null : map; material.color.set(low ? PLAIN[mat] : '#FFFFFF'); }); material.userData.skin = map;
       return [mat, [box, tip].map((g) => { const mesh = new THREE.InstancedMesh(g, material, MOST); mesh.castShadow = mesh.receiveShadow = true; mesh.frustumCulled = false; mesh.count = 0; mesh.setColorAt(0, c.set('#fff')); this.group.add(mesh); return mesh; })];
     }));
     this.ghostMaterial = new THREE.MeshBasicMaterial({ color: '#4FC3FF', transparent: true, opacity: 0.42, depthWrite: false });
@@ -55,7 +58,7 @@ export class Field {
   dispose() {
     this.group.removeFromParent();
     this.group.traverse((o) => { if (o.isInstancedMesh) o.dispose(); });
-    for (const [mesh] of Object.values(this.builds)) { mesh.material.map.dispose(); mesh.material.dispose(); }
+    for (const [mesh] of Object.values(this.builds)) { mesh.material.userData.skin.dispose(); mesh.material.dispose(); }
     for (const o of [this.rings, this.beams, this.storm, this.weak, this.pin]) { o.geometry.dispose(); o.material.dispose(); }
     this.ghostMaterial.dispose(); this.builds.wood[0].geometry.dispose(); this.builds.wood[1].geometry.dispose();
   }
@@ -129,7 +132,7 @@ export class Field {
   update(dt, { match, eye, detailed, camera, alpha = 1 }) {
     this.time += dt; this.sort -= dt;
     this.#drawBuilds(match.building);
-    if (this.sort <= 0 || match.ground.version !== this.groundVersion) { this.sort = 0.3; this.groundVersion = match.ground.version; this.near = [...match.ground.near(eye.x, eye.z, 60)].slice(0, 250); }
+    if (this.sort <= 0 || match.ground.version !== this.groundVersion) { this.sort = 0.3; this.groundVersion = match.ground.version; this.near = [...match.ground.near(eye.x, eye.z, lite.on ? 38 : 60)].slice(0, 250); }
     for (const mesh of this.pools.values()) mesh.count = 0;
     this.rings.count = this.beams.count = 0;
     for (const d of this.near) {
@@ -184,14 +187,19 @@ function stormWall() {
       float h(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
       float n(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(h(i), h(i + vec2(1, 0)), f.x), mix(h(i + vec2(0, 1)), h(i + vec2(1, 1)), f.x), f.y); }
       void main() {
+        #ifdef LOW
+        float cloud = 0.5;
+        #else
         float a = n(vAt * vec2(0.045, 0.02) + vec2(uTime * 0.25, -uTime * 0.12)), b = n(vAt * vec2(0.12, 0.05) - vec2(uTime * 0.3, uTime * 0.2));
         float cloud = a * 0.65 + b * 0.35;
+        #endif
         vec3 c = cloud < 0.42 ? vec3(0.17, 0.05, 0.38) : cloud < 0.6 ? vec3(0.30, 0.09, 0.60) : vec3(0.52, 0.22, 0.90);
         float foot = smoothstep(14.0, 0.0, vY);
         gl_FragColor = vec4(c + foot * vec3(0.25, 0.12, 0.3), mix(0.55, 0.86, foot) * smoothstep(190.0, 90.0, vY));
         #include <colorspace_fragment>
       }`,
   });
+  onLite(material, (low) => { material.defines = low ? { LOW: 1 } : {}; });
   const wall = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 200, 96, 1, true).translate(0, 90, 0), material);
   wall.renderOrder = 8; wall.frustumCulled = false; wall.visible = false;
   return wall;

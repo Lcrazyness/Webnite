@@ -14,6 +14,7 @@ import { HarborMode, settleUnfinished } from './modes/harbor.js';
 import { LobbyScene } from './modes/lobbyScene.js';
 import { RoyaleMode } from './modes/royale.js';
 import { IslandView } from './render/island.js';
+import { setInk, setLite } from './render/lite.js';
 import { loadSalvager, SALVAGERS } from './render/salvager.js';
 import { Stage } from './render/stage.js';
 import { setupThumbs } from './render/thumbs.js';
@@ -73,7 +74,7 @@ class App {
     const outdoors = mode !== this.harbor;
     this.view.group.visible = this.sea.group.visible = outdoors;
     this.stage.look(mode.look);
-    this.mode = mode;
+    this.mode = mode; setInk(!settings.lowDetail || mode === this.lobbyScene);
     mode.start(options);
   }
 
@@ -138,9 +139,11 @@ class App {
   }
 
   changed() {
-    const { stage } = this;
-    stage.scale = settings.resolution * (settings.autoResolution ? this.sharp : 1); stage.shadows(settings.shadows);
-    const far = [0.62, 0.78, 1][settings.detail] ?? 1; stage.distance(far); this.view?.detail(settings.detail, far);
+    const { stage } = this, low = settings.lowDetail;
+    stage.scale = settings.resolution * (settings.autoResolution ? this.sharp : 1); stage.most = low ? 1 : 1.5; stage.shadows(low ? 0 : settings.shadows);
+    const far = low ? 0.5 : [0.62, 0.78, 1][settings.detail] ?? 1; stage.distance(far);
+    if (this.view) { this.view.simplify(low); this.view.detail(low ? 0 : settings.detail, far); }
+    setLite(low); setInk(!low || this.mode === this.lobbyScene);
     document.documentElement.style.setProperty('--hud', settings.hudScale);
     this.resize();
   }

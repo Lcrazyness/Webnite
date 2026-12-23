@@ -30,7 +30,7 @@ export class Stage {
     this.sun.shadow.bias = -0.0004;
     Object.assign(this.sun.shadow.camera, { left: -18, right: 18, top: 18, bottom: -18, near: 1, far: 70 });
     this.scene.add(this.sun, this.sun.target);
-    this.scale = 1; this.far = 1; this.drawn = 0;
+    this.scale = 1; this.most = 1.5; this.far = 1; this.drawn = 0;
     this.look('harbor');
   }
 
@@ -67,7 +67,7 @@ export class Stage {
   }
 
   resize(camera) {
-    const ratio = Math.min(devicePixelRatio, 1.5) * this.scale;
+    const ratio = Math.min(devicePixelRatio, this.most) * this.scale;
     const key = `${ratio} ${innerWidth} ${innerHeight}`;
     // Changing the size empties the canvas, so only do it when needed, and draw at once afterwards.
     if (this.sized !== key) { this.sized = key; this.fresh = true; if (this.renderer.getPixelRatio() !== ratio) this.renderer.setPixelRatio(ratio); this.renderer.setSize(innerWidth, innerHeight, false); }

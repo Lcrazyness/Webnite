@@ -1,5 +1,6 @@
 // The sea: flat inked bands, foam lines that drift, and splashes.
 import * as THREE from 'three';
+import { onLite } from './lite.js';
 
 const DROPS = 72, RINGS = 8;
 
@@ -35,6 +36,11 @@ export class Water {
         }
         void main() {
           vec2 p = vAt.xz;
+          #ifdef LOW
+          // One flat colour with a few slow waves.
+          vec3 c = mix(vec3(0.022, 0.150, 0.185), vec3(0.03, 0.30, 0.56), uBright) * (noise(p * vec2(0.10, 0.34) + uTime * 0.1) < 0.45 ? 0.84 : 1.0);
+          gl_FragColor = vec4(c, gl_FrontFacing ? 0.9 : 0.8);
+          #else
           vec2 bend = vec2(noise(p * 0.22 + uTime * 0.10), noise(p * 0.22 + 40.0 - uTime * 0.08));
           float swell = noise(p * vec2(0.10, 0.34) + bend * 2.2 + vec2(uTime * 0.10, uTime * 0.05));
           vec3 toEye = cameraPosition - vAt;
@@ -50,10 +56,12 @@ export class Water {
           float alpha = mix(0.96, 0.66, smoothstep(0.12, 0.7, slope));
           if (!gl_FrontFacing) { c = mix(vec3(0.05, 0.26, 0.29), vec3(0.20, 0.50, 0.50), step(0.5, swell)); alpha = 0.8; }
           gl_FragColor = vec4(c, alpha);
+          #endif
           #include <colorspace_fragment>
           #include <fog_fragment>
         }`,
     });
+    onLite(material, (low) => { material.defines = low ? { LOW: 1 } : {}; });
     const sheet = new THREE.Mesh(new THREE.PlaneGeometry(size, size).rotateX(-Math.PI / 2), material);
     sheet.position.set(0, height, z);
     sheet.renderOrder = 5;

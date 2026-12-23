@@ -8,7 +8,7 @@ import { h } from '../dom.js';
 const pct = (v) => `${Math.round(v * 100)}%`, two = (v) => v.toFixed(2);
 const GROUPS = {
   Game: [['sensitivity', 'Look speed', 0.2, 3, 0.05, two], ['aimSensitivity', 'Look speed while aiming', 0.2, 3, 0.05, two], ['scopeSensitivity', 'Look speed with a scope', 0.1, 2, 0.05, two], ['invertLook', 'Invert up and down look'], ['toggleSprint', 'Sprint key switches on and off'], ['toggleCrouch', 'Crouch key switches on and off'], ['toggleAim', 'Aim button switches on and off'], ['autoPickup', 'Pick up weapons and healing when a slot is free'], ['damageNumbers', 'Damage numbers'], ['cameraShake', 'Camera dip and shake', 0, 1, 0.1, pct]],
-  Video: [['fieldOfView', 'Field of view', 60, 100, 1, (v) => `${v}°`], ['resolution', 'Resolution', 0.5, 1, 0.05, pct], ['autoResolution', 'Lower the resolution by itself when the game runs slowly'], ['detail', 'Scenery detail', 0, 2, 1, (v) => ['Low', 'Medium', 'High'][v]], ['shadows', 'Shadows', 0, 2, 1, (v) => ['Off', 'Low', 'High'][v]], ['hudScale', 'HUD size', 0.75, 1.25, 0.05, pct], ['showFps', 'Show frame rate']],
+  Video: [['lowDetail', 'Low detail mode: no grass, textures, shadows or outlines, for less lag'], ['fieldOfView', 'Field of view', 60, 100, 1, (v) => `${v}°`], ['resolution', 'Resolution', 0.5, 1, 0.05, pct], ['autoResolution', 'Lower the resolution by itself when the game runs slowly'], ['detail', 'Scenery detail', 0, 2, 1, (v) => ['Low', 'Medium', 'High'][v]], ['shadows', 'Shadows', 0, 2, 1, (v) => ['Off', 'Low', 'High'][v]], ['hudScale', 'HUD size', 0.75, 1.25, 0.05, pct], ['showFps', 'Show frame rate']],
   Audio: [['master', 'Main volume', 0, 1, 0.05, pct], ['effects', 'Effects', 0, 1, 0.05, pct], ['music', 'Lobby music', 0, 1, 0.05, pct], ['interface', 'Menu sounds', 0, 1, 0.05, pct]],
   Touch: [['touchLook', 'Look speed with a finger', 0.3, 2.5, 0.05, two], ['touchSize', 'Button size', 0.75, 1.3, 0.05, pct], ['aimHelp', 'Slow down over an opponent, to help you aim'], ['autoFire', 'Shoot by itself when an opponent is in the crosshair']],
   Controls: null,
@@ -16,16 +16,19 @@ const GROUPS = {
 let tab = 'Game', waiting = null;
 const tabs = () => Object.keys(GROUPS).filter((t) => t !== 'Touch' || device.touch);
 
+/** What low detail mode decides for you. */
+const OVERRULED = ['detail', 'shadows'];
 function field([key, label, min, max, step, show], changed) {
   const out = show && h('output', show(settings[key])), input = h('input', { type: show ? 'range' : 'checkbox', min, max, step, id: `set-${key}` });
+  if (settings.lowDetail && OVERRULED.includes(key)) { input.disabled = true; if (out) out.textContent = 'Low detail'; }
   if (show) input.value = settings[key]; else input.checked = settings[key];
-  input.addEventListener('input', () => { settings[key] = show ? Number(input.value) : input.checked; if (out) out.textContent = show(settings[key]); saveSettings(); changed(); });
+  input.addEventListener('input', () => { settings[key] = show ? Number(input.value) : input.checked; if (out) out.textContent = show(settings[key]); saveSettings(); changed(key); });
   return h('label.field', h('span', label), input, out);
 }
 
 /** The settings sheet, used by the lobby and the pause screen. */
 export function settingsSheet({ refresh, changed, input }) {
-  const apply = () => { volumes(); changed(); };
+  const apply = (key) => { volumes(); changed(); if (key === 'lowDetail') { refresh(); document.getElementById('set-lowDetail')?.focus(); } };
   const listen = (action) => {
     waiting = action; refresh();
     const stop = (e) => { if (e.type === 'mousedown' && e.button === 0) return; e.preventDefault(); e.stopImmediatePropagation(); removeEventListener('keydown', stop, true); removeEventListener('mousedown', stop, true); waiting = null; const code = e.type === 'mousedown' ? `Mouse${e.button}` : e.code; if (['Escape', 'F3', 'Mouse2'].includes(code)) toast(code === 'Escape' ? 'Key left as it was' : 'That one cannot be changed'); else { bind(action, code); input.rebind(); play('click', { bus: 'interface' }); } refresh(); };
