@@ -129,13 +129,13 @@ export class Field {
   update(dt, { match, eye, detailed, camera, alpha = 1 }) {
     this.time += dt; this.sort -= dt;
     this.#drawBuilds(match.building);
-    if (this.sort <= 0 || match.ground.version !== this.groundVersion) { this.sort = 0.3; this.groundVersion = match.ground.version; this.near = [...match.ground.near(eye.x, eye.z, 75)].slice(0, 250); }
+    if (this.sort <= 0 || match.ground.version !== this.groundVersion) { this.sort = 0.3; this.groundVersion = match.ground.version; this.near = [...match.ground.near(eye.x, eye.z, 60)].slice(0, 250); }
     for (const mesh of this.pools.values()) mesh.count = 0;
     this.rings.count = this.beams.count = 0;
     for (const d of this.near) {
       const { item } = d, float = d.y + 0.42 + Math.sin(this.time * 2 + d.id) * 0.06, turn = this.time * 0.9 + d.id, { rarity } = describe(item);
       const color = item.kind === 'ammo' ? guns.ammo[item.type].color : item.kind === 'mat' ? items.mats[item.type].color : guns.rarities[rarity].color;
-      if (item.kind === 'gun') this.#put(this.#pool('gun', item.type), d.x, float, d.z, turn, 1.45); else if (item.kind === 'heal') this.#put(this.#pool('heal', item.type), d.x, float - 0.1, d.z, turn, 1.6); else if (item.kind === 'ammo') this.#put(this.#pool('prop', 'ammo'), d.x, float - 0.3, d.z, turn, 1.4, 0, color); else this.#put(this.#pool('prop', item.type), d.x, float - 0.3, d.z, turn, 0.8);
+      if (item.kind === 'gun') this.#put(this.#pool('gun', item.type), d.x, float, d.z, turn, 1.45); else if (item.kind === 'heal') this.#put(this.#pool('heal', item.type), d.x, float - 0.1, d.z, turn, 1.6); else if (item.kind === 'ammo') this.#put(this.#pool('prop', `ammo_${item.type}`), d.x, float - 0.3, d.z, turn, 1.5); else this.#put(this.#pool('prop', item.type), d.x, float - 0.3, d.z, turn, 0.8);
       this.#put(this.rings, d.x, d.y + 0.05, d.z, 0, 1, 0, color);
       if (item.kind === 'gun' || item.kind === 'heal') this.#put(this.beams, d.x, d.y + 0.04, d.z, 0, rarity > 2 ? 1.5 : 1, 0, color);
     }
@@ -158,7 +158,7 @@ export class Field {
       this.#put(this.crowd, x, p.knocked ? y - 0.5 : y + bob, z, p.yaw, 1, p.state === 'dive' ? 1.2 : 0, `hsl(${(p.look ?? 0) % 360},55%,62%)`);
       if (p.state === 'glide') this.#put(this.chutes, x, y - 0.6, z, p.yaw, 1);
     }
-    for (const r of match.rockets) this.#put(this.#pool('heal', 'minishield'), r.x, r.y, r.z, Math.atan2(r.dx, r.dz), 1.6, Math.PI / 2);
+    for (const r of match.rockets) this.#put(this.#pool('prop', 'charge'), r.x, r.y, r.z, Math.atan2(r.dx, r.dz), 1.5, -Math.asin(r.dy / (Math.hypot(r.dx, r.dy, r.dz) || 1)));
     for (const mesh of [...this.pools.values(), this.rings, this.beams]) { mesh.visible = mesh.count > 0; mesh.instanceMatrix.needsUpdate = true; if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true; }
 
     for (const t of match.towers) { this.#put(this.#pool('prop', 'tower', 12), t.x, t.y, t.z, 0); if (!(t.cool > match.time)) this.#put(this.beams, t.x, t.y, t.z, 0, s.set(4, 12, 4), 0, '#7FE0F2'); }

@@ -19,7 +19,7 @@ const MAP = SIZE + 20;
 
 const RAD = Math.PI / 180, KINDS = ['wall', 'ramp', 'floor', 'roof'], MATS = ['wood', 'stone', 'metal'], v = new THREE.Vector3();
 const rarity = (item) => guns.rarities[describe(item).rarity];
-export const pictureOf = (item, wrap = null) => (item.kind === 'gun' ? thumb('gun', item.type, wrap) : item.kind === 'heal' ? thumb('heal', item.type) : item.kind === 'ammo' ? thumb('prop', 'ammo') : thumb('prop', item.type));
+export const pictureOf = (item, wrap = null) => (item.kind === 'gun' ? thumb('gun', item.type, wrap) : item.kind === 'heal' ? thumb('heal', item.type) : item.kind === 'ammo' ? thumb('prop', `ammo_${item.type}`) : thumb('prop', item.type));
 const set = (el, text) => { if (el.textContent !== String(text)) el.textContent = text; };
 const DIRS = { 0: 'N', 45: 'NE', 90: 'E', 135: 'SE', 180: 'S', 225: 'SW', 270: 'W', 315: 'NW' };
 
@@ -125,7 +125,7 @@ export class RoyaleHud {
     const stack = (kind, type, n, name, src) => h('div.stack', h('img', { src, alt: '' }), h('div', h('b', name), h('small', n)), h('button.btn', { disabled: !n, onclick: () => { match.dropStack(player, kind, type, Math.min(n, kind === 'mat' ? 50 : 30)); again(); } }, 'Drop'));
     e.bag.replaceChildren(h('div.sheet', h('header', h('h2', 'Inventory'), h('span', pick !== null && pick !== undefined ? 'Choose where to move it' : 'Choose an item to move it')), h('div.cards', inventory.slots.map(card)),
       h('div.row', h('button.btn', { disabled: pick === null || pick === undefined || !inventory.slots[pick], onclick: () => { match.dropSlot(player, pick); this.held = null; again(); } }, 'Drop item'), h('button.btn.yellow', { onclick: () => this.mode.open(null) }, 'Close')),
-      h('div.stacks', h('div', h('h3', 'Ammo'), Object.entries(guns.ammo).map(([t, a]) => stack('ammo', t, inventory.ammo[t], a.name, thumb('prop', 'ammo')))), h('div', h('h3', 'Materials'), MATS.map((t) => stack('mat', t, inventory.mats[t], items.mats[t].name, thumb('prop', t)))))));
+      h('div.stacks', h('div', h('h3', 'Ammo'), Object.entries(guns.ammo).map(([t, a]) => stack('ammo', t, inventory.ammo[t], a.name, thumb('prop', `ammo_${t}`)))), h('div', h('h3', 'Materials'), MATS.map((t) => stack('mat', t, inventory.mats[t], items.mats[t].name, thumb('prop', t)))))));
   }
 
   /* ---- Every frame ---- */
@@ -155,7 +155,7 @@ export class RoyaleHud {
   #pins(s, camera) {
     const want = [], { player, match } = s, d = (p) => Math.round(Math.hypot(p.x - player.position.x, p.z - player.position.z));
     if (s.marker) want.push([s.marker.x, s.marker.y + 3, s.marker.z, 'marker', `${d(s.marker)} m`]);
-    for (const p of s.pings) want.push([p.x, p.y + 0.4, p.z, 'marker', `${d(p)} m`]);
+    for (const p of s.pings) want.push([p.x, p.y + 0.4, p.z, p.enemy ? 'marker enemy' : 'marker', p.enemy ? `Enemy, ${d(p)} m` : `${d(p)} m`]);
     if (match.phase !== 'wait') for (const m of this.mates) if (!m.p.out && !m.p.aboard) want.push([m.p.position.x, m.p.position.y + 2.3, m.p.position.z, m.p.knocked ? 'mate knocked' : 'mate', m.p.knocked ? `${m.p.name} needs help` : m.p.name]);
     for (const c of match.supplies) if (c.falling || !c.open) want.push([c.x, c.y + 2, c.z, 'supply', `${d(c)} m`]);
     for (const c of match.cards) if (c.team === player.team) want.push([c.x, c.y + 1.4, c.z, 'marker', `${c.player.name}'s card, ${Math.ceil(c.until - match.time)} s`]);

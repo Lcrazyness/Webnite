@@ -121,7 +121,7 @@ export class RoyaleMode {
     this.player.emote = item.move; this.player.emoteFrom = this.time;
   }
 
-  ping(at, waypoint = false) { play('ping', { bus: 'interface' }); if (waypoint) this.marker = { x: at.x, y: this.match.island.terrain.at(at.x, at.z), z: at.z }; else { this.pings = this.pings.slice(-2); this.pings.push({ ...at, life: 8 }); } }
+  ping(at, waypoint = false) { play('ping', { bus: 'interface' }); if (waypoint) this.marker = { x: at.x, y: this.match.island.terrain.at(at.x, at.z), z: at.z }; else { this.pings = this.pings.slice(-2); this.pings.push({ ...at, life: 8 }); if (this.match.mode.team > 1) this.match.order = { team: this.player.team, x: at.x, z: at.z, until: this.match.time + 14 }; } }
 
   #pick(kind) {
     if (!this.match.mode.build) return this.hud.say('Building is off in this match');

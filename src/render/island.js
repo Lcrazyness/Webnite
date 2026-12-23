@@ -1,38 +1,52 @@
 // Draws the island: painted ground, thousands of parts in a handful of draw calls, and what breaks.
 import * as THREE from 'three';
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
-import { noise, SIZE, N, CELL, HALF } from '../../shared/world/island/terrain.js';
+import { climate, noise, SIZE, N, CELL, HALF } from '../../shared/world/island/terrain.js';
 import { createRandom } from '../../shared/sim/random.js';
 import { shapeOf } from './gear.js';
+import { Meadow } from './meadow.js';
+import { LAYER } from './surfaces.js';
 import { toonMaterial } from './toon.js';
 
-const PX = 1536, C = (hex) => { const n = parseInt(hex.slice(1), 16); return [n >> 16, (n >> 8) & 255, n & 255]; };
-const GRASS = [C('#6FBF4B'), C('#5FB045'), C('#83CC58')], SAND = C('#EBD9A0'), WET = C('#CDBB86'), ROCK = C('#9A9C98'), CLIFF = C('#7F8486'), ROAD = C('#C9AE84'), EDGE = C('#A98F68'), PAVE = C('#B9BDBC'), DIRT = C('#B4935E'), SNOW = C('#F2F6F8'), DEEP = C('#2C86B5'), SHALLOW = C('#56BFD6'), SEA = C('#1F6A9A');
+const PX = 1792, C = (hex) => { const n = parseInt(hex.slice(1), 16); return [n >> 16, (n >> 8) & 255, n & 255]; };
+const GRASS = [C('#6FBF4B'), C('#5FB045'), C('#83CC58')], SAND = C('#EBD9A0'), WET = C('#CDBB86'), ROCK = C('#9A9C98'), CLIFF = C('#7F8486'), ROAD = C('#C9AE84'), EDGE = C('#A98F68'), PAVE = C('#B9BDBC'), DIRT = C('#B4935E'), SNOW = C('#CDDCF0'), DUNE = C('#E3A765'), MESA = C('#C27A4C'), GOLD = [C('#C9B04A'), C('#B8A040'), C('#DCC25C')], DEEP = C('#2C86B5'), SHALLOW = C('#56BFD6'), SEA = C('#1F6A9A');
 const REGION = 128;
-const PAVED = new Set(['clockwork', 'gutter', 'docks', 'ruins', 'wheel', 'fort', 'motel', 'depot']);
+const C2 = C('#F0C184'), PAVED = new Set(['clockwork', 'gutter', 'docks', 'ruins', 'wheel', 'fort', 'motel', 'depot', 'steam', 'crane', 'keep', 'echo']), SANDY = new Set(['ribs', 'salt', 'arena', 'gulch', 'wreck']), EARTHY = new Set(['barrow', 'mill', 'camp', 'track', 'reed']);
 const mix = (a, b, k) => [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k];
 
-/** One painting of the ground. The terrain wears it, and the map is made from it. */
+/**
+ * One painting of the ground. The terrain wears it, and the map is made from it.
+ * `kinds` says what each spot is made of: dirt, sand or snow, rock, paving; what is left is grass.
+ */
 function paintGround(terrain, places) {
-  const out = new Uint8Array(PX * PX * 4), step = SIZE / PX;
+  const out = new Uint8Array(PX * PX * 4), kinds = new Uint8Array(PX * PX * 4), step = SIZE / PX;
   // Roads are slow to measure, so do it on a coarser grid and blend.
-  const R = PX / 2, road = new Float32Array(R * R);
+  const R = PX / 2, road = new Float32Array(R * R), LOT = 64, lots = Math.ceil(SIZE / LOT);
   for (let j = 0; j < R; j++) for (let i = 0; i < R; i++) { const x = (i + 0.5) * (SIZE / R) - HALF, z = (j + 0.5) * (SIZE / R) - HALF; road[j * R + i] = terrain.at(x, z) > 0.5 ? terrain.road(x, z) : 0; }
+  const near = Array.from({ length: lots * lots }, (_, o) => { const x = ((o % lots) + 0.5) * LOT - HALF, z = (Math.floor(o / lots) + 0.5) * LOT - HALF; return places.filter((p) => Math.hypot(x - p.x, z - p.z) < p.r + 56); });
   for (let j = 0; j < PX; j++) for (let i = 0; i < PX; i++) {
-    const x = (i + 0.5) * step - HALF, z = (j + 0.5) * step - HALF, y = terrain.at(x, z), slope = y > 0 ? terrain.slope(x, z) : 0;
-    const n = noise(x / 22, z / 22), fine = noise(x / 3.1 + 40, z / 3.1), tone = n * 0.6 + fine * 0.4;
-    let c = tone < 0.42 ? GRASS[1] : tone > 0.62 ? GRASS[2] : GRASS[0];
-    if (y > 27) c = mix(c, SNOW, Math.min(1, (y - 27) / 5 + fine * 0.6 - 0.3) > 0.5 ? 1 : 0);
-    if (slope > 0.62) c = fine > 0.5 ? ROCK : CLIFF;
-    if (y < 2.2 + fine * 0.9) c = y < 0.35 ? WET : SAND;
-    for (const p of places) { const d = Math.hypot(x - p.x, z - p.z); if (d < p.r - 3 + fine * 6 && slope < 0.5 && y > 1.4) c = PAVED.has(p.id) ? (((Math.floor(x / 4) + Math.floor(z / 4)) & 1) ? PAVE : mix(PAVE, [255, 255, 255], 0.09)) : (p.id === 'barrow' || p.id === 'mill' || p.id === 'camp') && fine > 0.45 ? DIRT : p.id === 'ribs' || p.id === 'salt' ? SAND : p.id === 'quarry' ? (fine > 0.5 ? ROCK : DIRT) : c; }
+    const x = (i + 0.5) * step - HALF, z = (j + 0.5) * step - HALF, y = terrain.at(x, z), k = (j * PX + i) * 4;
+    if (y < -1) { out[k] = WET[0]; out[k + 1] = WET[1]; out[k + 2] = WET[2]; out[k + 3] = 255; kinds[k + 1] = 255; continue; }
+    const slope = y > 0 ? terrain.slope(x, z) : 0, n = noise(x / 22, z / 22), big = noise(x / 74 + 8, z / 74), fine = noise(x / 3.1 + 40, z / 3.1), tone = n * 0.45 + fine * 0.25 + big * 0.3, { snow, dry, gold } = climate(x, z);
+    const greens = gold > 0.5 ? GOLD : GRASS;
+    let c = tone < 0.42 ? mix(greens[1], greens[0], tone / 0.42 * 0.8) : mix(greens[0], greens[2], Math.min(1, (tone - 0.42) / 0.26)), kind = -1;
+    // Worn, earthy patches keep meadows from looking like carpet.
+    const bare = noise(x / 13 + 70, z / 13 + 20) * 0.7 + fine * 0.3; if (bare > 0.77) { c = mix(c, DIRT, 0.72); kind = 0; }
+    if (dry > 0.5) { c = mix(DUNE, C2, n * 0.8); kind = 1; }
+    if (snow > 0.5 || y > 33 + fine * 4) { c = mix(SNOW, [174, 196, 226], n * 0.7); kind = 1; }
+    if (slope > 0.62) { c = dry > 0.5 ? (fine > 0.5 ? MESA : mix(MESA, [255, 220, 180], 0.25)) : fine > 0.5 ? ROCK : CLIFF; kind = 2; }
+    if (y < 2.2 + fine * 0.9) { c = y < 0.35 ? WET : SAND; kind = 1; }
+    for (const p of near[Math.floor(j * step / LOT) * lots + Math.floor(i * step / LOT)]) {
+      if (Math.hypot(x - p.x, z - p.z) > p.r - 3 + fine * 6 || slope > 0.5 || y < 1.4) continue;
+      if (PAVED.has(p.id)) { c = mix(PAVE, [226, 222, 212], n * 0.7); kind = 3; } else if (SANDY.has(p.id)) { c = mix(SAND, DUNE, n * 0.35); kind = 1; } else if (EARTHY.has(p.id) && fine + n > 0.85) { c = mix(DIRT, ROAD, n * 0.6); kind = 0; } else if (p.id === 'quarry') { c = fine > 0.5 ? ROCK : DIRT; kind = fine > 0.5 ? 2 : 0; }
+    }
     const u = Math.min(R - 1.001, Math.max(0, (i + 0.5) / 2 - 0.5)), v = Math.min(R - 1.001, Math.max(0, (j + 0.5) / 2 - 0.5)), a = Math.floor(u), b = Math.floor(v), fu = u - a, fv = v - b, o = b * R + a;
     const w = (road[o] * (1 - fu) + road[o + 1] * fu) * (1 - fv) + (road[o + R] * (1 - fu) + road[o + R + 1] * fu) * fv;
-    if (w > 0.3 && y > 0.8) c = w > 0.55 ? ROAD : EDGE;
-    const k = (j * PX + i) * 4;
+    if (w > 0.3 && y > 0.8) { c = w > 0.55 ? ROAD : EDGE; kind = 0; }
     out[k] = c[0]; out[k + 1] = c[1]; out[k + 2] = c[2]; out[k + 3] = 255;
+    if (kind >= 0) kinds[k + kind] = 255;
   }
-  return out;
+  return { out, kinds };
 }
 
 /** The map picture: the ground from above with shading, water and roofs. North (+Z) is up and east (-X) is right. */
@@ -60,8 +74,8 @@ function paintMap(island, ground) {
   return canvas;
 }
 
-function terrainMesh(terrain, texture) {
-  const group = new THREE.Group(), material = toonMaterial(), K = 32; // 8 x 8 pieces, so what is behind you is skipped.
+function terrainMesh(terrain, texture, kinds) {
+  const group = new THREE.Group(), material = toonMaterial({ surface: 'ground', kinds }), K = 32; // 14 x 14 pieces, so what is behind you is skipped.
   material.map = texture;
   for (let cj = 0; cj < N; cj += K) for (let ci = 0; ci < N; ci += K) {
     const at = [], uv = [], normal = [], index = [], V = K + 1;
@@ -99,11 +113,27 @@ function unit(shape) {
   return g;
 }
 
+/** What a part looks like close up, or -1 for smooth. */
+const SMOOTH = new Set(['glass', 'cart', 'lamp', 'pool', 'pond', 'snowman', 'cactus', 'reed', 'dish', 'lantern', 'sign', 'booth', 'rail', 'belt', 'chair', 'balloon', 'light', 'plane', 'tyres', 'horn', 'mast']);
+function kindOf({ shape, size, color }, thing) {
+  if (shape === 'blob' || shape === 'cone') return thing.kind === 'tree' ? LAYER.leaf : -1;
+  if (shape === 'trunk') return thing.mat === 'wood' ? LAYER.bark : LAYER.plaster;
+  if (shape === 'rock') return LAYER.rock;
+  if (shape.startsWith('sedan') || SMOOTH.has(thing.kind) || Math.max(...size) < 0.7) return -1;
+  if (shape === 'wedge' || shape === 'spire') return LAYER.shingle;
+  if (thing.mat === 'wood') return LAYER.plank;
+  if (thing.mat === 'metal') return thing.kind === 'floor' ? LAYER.pave : LAYER.metal;
+  if (thing.kind === 'slab' || thing.kind === 'head' || thing.kind === 'hand' || thing.kind === 'knee') return LAYER.rock;
+  if (thing.kind === 'floor' || thing.kind === 'pillar') return LAYER.pave;
+  const n = parseInt(color.slice(1), 16), light = ((n >> 16) + ((n >> 8) & 255) + (n & 255)) / 765;
+  return light > 0.86 ? LAYER.plaster : LAYER.brick;
+}
+
 /** Heaps of white puffs high over the sea and the island. */
 function clouds() {
   const random = createRandom(411), bits = [], g = new THREE.IcosahedronGeometry(1, 2), m = new THREE.Matrix4(), q = new THREE.Quaternion(), c = new THREE.Color();
-  for (let i = 0; i < 26; i++) {
-    const a = (i / 26) * Math.PI * 2 + random() * 0.4, r = 380 + random() * 460, y = 235 + random() * 90, w = 20 + random() * 30;
+  for (let i = 0; i < 34; i++) {
+    const a = (i / 34) * Math.PI * 2 + random() * 0.4, r = 480 + random() * 900, y = 345 + random() * 120, w = 30 + random() * 46;
     for (let k = 0; k < 6; k++) { const s = w * (0.45 + random() * 0.5); bits.push([Math.sin(a) * r + (k - 2.5) * w * 0.62, y + random() * w * 0.2, Math.cos(a) * r + (random() - 0.5) * w, s]); }
   }
   const mesh = new THREE.InstancedMesh(g, new THREE.ShaderMaterial({ fog: false, vertexShader: 'varying float h; void main() { h = normalize(mat3(instanceMatrix) * normal).y; gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(position, 1.0); }', fragmentShader: 'varying float h; void main() { gl_FragColor = vec4(mix(vec3(0.62, 0.8, 0.95), vec3(1.0), smoothstep(-0.7, 0.35, h)), 1.0);\n#include <colorspace_fragment>\n}' }), bits.length);
@@ -116,18 +146,24 @@ export class IslandView {
   constructor(island) {
     this.island = island;
     this.group = new THREE.Group();
-    const ground = paintGround(island.terrain, island.places), texture = new THREE.DataTexture(ground, PX, PX, THREE.RGBAFormat);
+    const { out: ground, kinds } = paintGround(island.terrain, island.places), what = new THREE.DataTexture(kinds, PX, PX, THREE.RGBAFormat), texture = new THREE.DataTexture(ground, PX, PX, THREE.RGBAFormat);
     texture.colorSpace = THREE.SRGBColorSpace; texture.minFilter = THREE.LinearMipmapLinearFilter; texture.magFilter = THREE.LinearFilter; texture.generateMipmaps = true; texture.anisotropy = 4; texture.needsUpdate = true;
+    what.minFilter = THREE.LinearMipmapLinearFilter; what.magFilter = THREE.LinearFilter; what.generateMipmaps = true; what.needsUpdate = true;
     this.map = paintMap(island, ground);
-    this.group.add(terrainMesh(island.terrain, texture));
-    const material = toonMaterial(), leaves = toonMaterial({ leaves: true }), m = new THREE.Matrix4(), e = new THREE.Euler(0, 0, 0, 'YXZ'), q = new THREE.Quaternion(), color = new THREE.Color();
+    this.group.add(this.land = terrainMesh(island.terrain, texture, what));
+    this.meadow = new Meadow({ island, ground: (x, z, c) => { const i = Math.floor(((x + HALF) / SIZE) * PX), j = Math.floor(((z + HALF) / SIZE) * PX), o = (j * PX + i) * 4; if (i < 0 || j < 0 || i >= PX || j >= PX) return 0; c.setRGB(ground[o] / 255, ground[o + 1] / 255, ground[o + 2] / 255, THREE.SRGBColorSpace); return 1 - Math.max(kinds[o], kinds[o + 1], kinds[o + 2], kinds[o + 3]) / 255; } });
+    this.group.add(this.meadow.group);
+    const material = toonMaterial({ surface: 'parts' }), leaves = toonMaterial({ leaves: true, surface: 'parts' }), m = new THREE.Matrix4(), e = new THREE.Euler(0, 0, 0, 'YXZ'), q = new THREE.Quaternion(), color = new THREE.Color();
     this.sway = { value: 0 };
     this.slots = [];
     // Split by shape and by region, so whatever is behind you or lost in the haze costs nothing.
     const by = Map.groupBy(island.parts.map((p, i) => [p, i]), ([p]) => `${p.shape}${p.shape === 'sedan' ? p.color : ''} ${Math.floor((p.at[0] + HALF) / REGION)} ${Math.floor((p.at[2] + HALF) / REGION)}`), units = new Map();
     this.meshes = [...by].map(([key, list]) => {
       const [shape] = key.split(' '), painted = shape.startsWith('sedan'); if (!units.has(shape)) units.set(shape, unit(shape));
-      const soft = shape === 'blob' || shape === 'cone', mesh = new THREE.InstancedMesh(units.get(shape), soft ? leaves : material, list.length);
+      const soft = shape === 'blob' || shape === 'cone', g = new THREE.BufferGeometry(), what = new Float32Array(list.length), base = units.get(shape);
+      // The same shape, with a list of what each copy is made of.
+      g.index = base.index; Object.assign(g.attributes, base.attributes); list.forEach(([p], n) => { what[n] = kindOf(p, island.things[p.thing]); }); g.setAttribute('aKind', new THREE.InstancedBufferAttribute(what, 1));
+      const mesh = new THREE.InstancedMesh(g, soft ? leaves : material, list.length);
       list.forEach(([p, i], n) => {
         const lift = p.shape === 'box' ? 1.0004 + (i % 7) * 0.0006 : 1; // A hair of difference stops coplanar faces from flickering.
         m.compose(new THREE.Vector3(...p.at), q.setFromEuler(e.set(p.pitch, p.yaw, 0)), new THREE.Vector3(p.size[0] * lift, p.size[1] * lift, p.size[2] * lift));
@@ -158,6 +194,7 @@ export class IslandView {
   /** @param {{x: number, z: number}} eye */
   update(dt, eye) {
     if (eye) for (const mesh of this.meshes) { const s = mesh.boundingSphere; mesh.visible = Math.hypot(s.center.x - eye.x, s.center.z - eye.z) - s.radius < 540; }
+    if (eye) this.meadow.update(dt, eye);
     this.clouds.visible = true; this.clouds.rotation.y += dt * 0.0025;
     const m = new THREE.Matrix4(), t = new THREE.Matrix4();
     this.shaking = this.shaking.filter((s) => {

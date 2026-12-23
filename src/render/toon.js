@@ -1,5 +1,6 @@
 // The print look: three light bands, faint paper grain and ink outlines.
 import * as THREE from 'three';
+import { GROUND, PARTS, surfaces, WORLD } from './surfaces.js';
 
 // Sampled from facing away (left) to facing the light (right). Faces turned away get no
 // direct light at all, so they match cast shadows exactly and shadow edges cannot leak.
@@ -25,10 +26,12 @@ float ditherAt(vec2 p) {
 /**
  * Toon material shared by scenery and characters.
  * @param {{color?: THREE.ColorRepresentation, character?: boolean}} options
+ * `surface` is 'ground' (mixed by the `kinds` picture) or 'parts' (one per instance, from `aKind`).
+ * `blades` bends in the wind and shrinks away with distance.
  * `leaves` fades out close to the camera.
  * `character` reads the model's style UVs (outline width, glow), adds rim light and can fade.
  */
-export function toonMaterial({ color = '#ffffff', character = false, style = null, leaves = false } = {}) {
+export function toonMaterial({ color = '#ffffff', character = false, style = null, leaves = false, surface = null, kinds = null, blades = null } = {}) {
   const material = new THREE.MeshToonMaterial({ color, gradientMap: bands, vertexColors: true });
   material.userData.fade = { value: 1 };
   material.onBeforeCompile = (shader) => {
@@ -37,6 +40,20 @@ export function toonMaterial({ color = '#ffffff', character = false, style = nul
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nvarying float vGlow;')
       .replace('#include <begin_vertex>', `#include <begin_vertex>\nvGlow = ${character ? '1.0 - uv.y' : '0.0'};`);
+    if (surface) {
+      shader.uniforms.uSurfaces = { value: surfaces() }; if (kinds) shader.uniforms.uKinds = { value: kinds };
+      const parts = surface === 'parts', pass = `varying vec3 vWorld, vFace;${parts ? ' varying float vKind;' : ''}\n`;
+      shader.vertexShader = shader.vertexShader.replace('#include <common>', `#include <common>\n${pass}${parts ? 'attribute float aKind;' : ''}`).replace('#include <begin_vertex>', `#include <begin_vertex>\n${WORLD}${parts ? '\nvKind = aKind;' : ''}`);
+      shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>\n${pass}uniform highp sampler2DArray uSurfaces;${kinds ? ' uniform sampler2D uKinds;' : ''}`).replace('#include <color_fragment>', `#include <color_fragment>\n${parts ? PARTS : GROUND}`);
+    }
+    if (blades) {
+      Object.assign(shader.uniforms, { uTime: blades.time, uEye: blades.eye });
+      shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nuniform float uTime; uniform vec3 uEye;').replace('#include <begin_vertex>', `#include <begin_vertex>
+        vec3 root = instanceMatrix[3].xyz; transformed *= smoothstep(${blades.reach.toFixed(1)}, ${(blades.reach * 0.62).toFixed(1)}, distance(root.xz, uEye.xz));
+        transformed.xz += transformed.y * transformed.y * vec2(sin(uTime * 1.7 + root.x * 0.35 + root.z * 0.2), cos(uTime * 1.3 + root.z * 0.4)) * 0.55;`);
+      // Lit like the ground it grows from, on both sides.
+      shader.fragmentShader = shader.fragmentShader.replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nnormal = normalize(vNormal);');
+    }
     if (style) shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', '#include <common>\nuniform vec4 uStyle; uniform vec3 uTint, uSkinA, uSkinB;')
       .replace('#include <color_fragment>', `#include <color_fragment>
@@ -61,7 +78,7 @@ export function toonMaterial({ color = '#ffffff', character = false, style = nul
         outgoingLight *= 0.955 + 0.09 * grain;
         #include <opaque_fragment>`);
   };
-  material.customProgramCacheKey = () => (character ? (style ? 'toon-styled' : 'toon-character') : leaves ? 'toon-leaves' : 'toon-scenery');
+  material.customProgramCacheKey = () => (surface ? `toon-${surface}${leaves ? '-leaves' : ''}` : blades ? 'toon-blades' : character ? (style ? 'toon-styled' : 'toon-character') : leaves ? 'toon-leaves' : 'toon-scenery');
   return material;
 }
 

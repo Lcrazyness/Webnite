@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.6.0 (2026-12-23): Bigger island, new models, longer matches
+
+### Added
+- An island three times larger again, with 34 places. New ones include Brass Colosseum, Crown Keep, Steamworks, Frostpeak Lodge and Dusty Gulch. There are snow, desert and autumn regions.
+- Painted surfaces for grass, dirt, sand, rock, paving, planks, brick, metal, shingles, leaves, bark and plaster, plus moving grass and flowers around the player.
+- New models for all 12 guns and for every pickaxe, heal, back bling, glider, ammo type and material.
+- Bot teammates jump and land with you, escort you, call out enemies, help with whoever you are fighting, go where you ping, drop heals you need, revive you and fetch your reboot card.
+- Red markers for enemies a teammate has spotted.
+
+### Changed
+- Matches last about 15 minutes instead of about 7. Bots land further apart, miss each other more early on and back out of fights when hurt, and the storm runs longer.
+- Place names on the island map no longer cover each other.
+- Knocked players crouch.
+
+### Fixed
+- The game's font not showing in the published version. Squeezing the stylesheet had broken the rule that chose it.
+
 ## 0.5.0 (2026-12-22): Playtest fixes
 
 ### Added

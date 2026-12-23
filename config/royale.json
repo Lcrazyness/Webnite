@@ -4,13 +4,13 @@
   "health": 100,
   "shield": 100,
   "drop": {
-    "height": 185,
-    "speed": 46,
+    "height": 250,
+    "speed": 58,
     "openHeight": 42,
     "dive": {
-      "fall": 24,
+      "fall": 26,
       "steep": 36,
-      "glide": 21
+      "glide": 27
     },
     "chute": {
       "fall": 6,
@@ -19,53 +19,52 @@
     }
   },
   "storm": {
-    "first": 530,
-    "lootSeconds": 75,
+    "first": 960,
+    "lootSeconds": 100,
     "phases": [
       {
-        "wait": 35,
-        "shrink": 65,
-        "radius": 345,
+        "wait": 60,
+        "shrink": 95,
+        "radius": 610,
         "damage": 1
       },
       {
-        "wait": 55,
-        "shrink": 60,
-        "radius": 215,
+        "wait": 85,
+        "shrink": 90,
+        "radius": 385,
         "damage": 1
       },
       {
-        "wait": 45,
-        "shrink": 50,
-        "radius": 125,
+        "wait": 75,
+        "shrink": 75,
+        "radius": 225,
         "damage": 2
       },
       {
-        "wait": 40,
-        "shrink": 40,
-        "radius": 66,
-        "damage": 5
+        "wait": 65,
+        "shrink": 60,
+        "radius": 120,
+        "damage": 4
+      },
+      {
+        "wait": 50,
+        "shrink": 45,
+        "radius": 54,
+        "damage": 7
       },
       {
         "wait": 30,
-        "shrink": 32,
-        "radius": 28,
-        "damage": 8,
+        "shrink": 35,
+        "radius": 20,
+        "damage": 9,
         "move": 30
       },
       {
-        "wait": 15,
-        "shrink": 30,
-        "radius": 11,
-        "damage": 10,
-        "move": 24
-      },
-      {
-        "wait": 5,
-        "shrink": 40,
+        "wait": 12,
+        "shrink": 45,
         "radius": 0,
         "damage": 10,
-        "move": 10
+        "move": 14
       }
     ]
   },
@@ -130,9 +129,10 @@
       "rockets": 2
     },
     "supplySeconds": [
-      180,
-      320,
-      460
+      210,
+      360,
+      510,
+      660
     ]
   },
   "bots": {
@@ -148,35 +148,39 @@
         1
       ],
       [
-        40,
-        0.95
+        60,
+        0.98
       ],
       [
-        90,
-        0.8
+        130,
+        0.9
       ],
       [
-        190,
-        0.55
+        260,
+        0.74
       ],
       [
-        320,
-        0.33
+        420,
+        0.54
       ],
       [
-        430,
-        0.18
+        570,
+        0.37
       ],
       [
-        525,
-        0.09
+        700,
+        0.22
       ],
       [
-        600,
-        0.03
+        800,
+        0.12
       ],
       [
-        640,
+        870,
+        0.05
+      ],
+      [
+        925,
         0
       ]
     ]

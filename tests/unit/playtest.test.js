@@ -45,9 +45,11 @@ describe('playtest changes', () => {
   }, 40000);
 
   it('makes experts aim and build far more than beginners', async () => {
-    const low = await against({ skill: 0.05, trials: 5 }), high = await against({ skill: 0.95, trials: 5 });
-    expect(low.accuracy).toBeLessThan(0.12);
-    expect(high.accuracy).toBeGreaterThan(low.accuracy * 2);
+    const low = await against({ skill: 0.05, trials: 4 }), high = await against({ skill: 0.95, trials: 4 });
+    // Aim is compared without building: walls catch shots, and how many depends on the ground.
+    const lowAim = await against({ skill: 0.05, trials: 5, noBuild: true }), highAim = await against({ skill: 0.95, trials: 5, noBuild: true });
+    expect(lowAim.accuracy).toBeLessThan(0.12);
+    expect(highAim.accuracy).toBeGreaterThan(lowAim.accuracy * 2);
     expect(high.built).toBeGreaterThan(low.built * 3);
-  }, 60000);
+  }, 120000);
 });

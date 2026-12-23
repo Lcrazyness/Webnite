@@ -1,5 +1,5 @@
 {
-  "car": { "name": "Buggy", "count": 9, "health": 500, "top": 22, "back": 8, "speedUp": 11, "brake": 26, "turn": 1.9, "half": [0.95, 0.5, 1.75], "seats": [[0.4, 0.42, 0.05], [-0.4, 0.42, 0.05]] },
-  "truck": { "name": "Hauler", "count": 5, "health": 900, "top": 17, "back": 6, "speedUp": 7, "brake": 20, "turn": 1.45, "half": [1.15, 0.65, 2.5], "seats": [[0.5, 0.72, 0.75], [-0.5, 0.72, 0.75], [0.5, 0.72, -1.1], [-0.5, 0.72, -1.1]] },
-  "boat": { "name": "Skiff", "count": 6, "health": 600, "top": 19, "back": 6, "speedUp": 8, "brake": 9, "turn": 1.5, "water": true, "half": [1.0, 0.45, 2.3], "seats": [[0, 0.3, -0.7], [0.45, 0.3, 0.5], [-0.45, 0.3, 0.5], [0, 0.3, 1.2]] }
+  "car": { "name": "Buggy", "count": 18, "health": 500, "top": 22, "back": 8, "speedUp": 11, "brake": 26, "turn": 1.9, "half": [0.95, 0.5, 1.75], "seats": [[0.4, 0.42, 0.05], [-0.4, 0.42, 0.05]] },
+  "truck": { "name": "Hauler", "count": 10, "health": 900, "top": 17, "back": 6, "speedUp": 7, "brake": 20, "turn": 1.45, "half": [1.15, 0.65, 2.5], "seats": [[0.5, 0.72, 0.75], [-0.5, 0.72, 0.75], [0.5, 0.72, -1.1], [-0.5, 0.72, -1.1]] },
+  "boat": { "name": "Skiff", "count": 10, "health": 600, "top": 19, "back": 6, "speedUp": 8, "brake": 9, "turn": 1.5, "water": true, "half": [1.0, 0.45, 2.3], "seats": [[0, 0.3, -0.7], [0.45, 0.3, 0.5], [-0.45, 0.3, 0.5], [0, 0.3, 1.2]] }
 }

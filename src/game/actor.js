@@ -89,7 +89,7 @@ export class Actor {
     this.animator.update(dt, {
       emote: player.emote ?? null, emoteTime: player.emoteTime, tool: tool ? { swing: player.swing ?? 0, item: item?.kind === 'heal', using: !!player.using } : null,
       state: player.state, yaw, lookYaw: player.lookYaw, pitch: player.pitch, velocity: player.velocity,
-      crouched: player.crouched, aiming: player.aiming || player.weapon?.hot > 0,
+      crouched: player.crouched || player.knocked, aiming: player.aiming || player.weapon?.hot > 0,
       gun: gun ? { reload: weapon.reloaded } : null, climb: player.climb,
       diving: player.state === 'swim' && player.swimming.diving, rope: player.grapple.phase === 'idle' ? null : player.grapple.hook, position: drawn, floorAt: this.floorAt,
     });

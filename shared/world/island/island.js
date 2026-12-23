@@ -4,9 +4,11 @@ import { RAPIER } from '../physics.js';
 import { NavGrid } from './navGrid.js';
 import { Kit } from './kit.js';
 import { buildPlaces } from './places.js';
-import { CELL, HALF, HOMES, N, noise, PLACES, SIZE, Terrain } from './terrain.js';
+import { CELL, climate, HALF, HOMES, N, noise, PLACES, SIZE, Terrain } from './terrain.js';
 
 const LEAVES = [['#4FA83D', '#63BC4A', '#7CCB58'], ['#3F9A46', '#58B052', '#74C464'], ['#E0A53A', '#EDBB4E', '#F4CB68']], PINES = [['#2F8052', '#3A925F', '#48A46D'], ['#2B7560', '#37876D', '#47997D']];
+const FROST = ['#3E7F72', '#A9D3D6', '#EDF7FB'];
+function cactus(kit, x, y, z, h) { const C = '#4E9A5A', no = { solid: false }; kit.at(x, y, z).begin('wood', 80, 'cactus').part('cylinder', [0.8, h, 0.8], 0, -0.3, 0, C).part('cylinder', [0.5, h * 0.4, 0.5], 1, h * 0.4, 0, C, no).part('box', [1.1, 0.45, 0.45], 0.55, h * 0.38, 0, C, no).part('cylinder', [0.5, h * 0.3, 0.5], -1, h * 0.55, 0, C, no).part('box', [1.1, 0.45, 0.45], -0.55, h * 0.53, 0, C, no); }
 export const PIER = { x: 0, y: 3, z: -(HALF + 20), w: 44, d: 30 };
 
 let cached;
@@ -16,13 +18,18 @@ export function createIsland() {
   const terrain = new Terrain(), kit = new Kit(), random = createRandom(77);
   buildPlaces(kit);
   const clear = (x, z, r) => PLACES.every((p) => Math.hypot(x - p.x, z - p.z) > p.r + r) && HOMES.every((p) => Math.hypot(x - p.x, z - p.z) > p.r + r), wood = PLACES.find((p) => p.id === 'pines');
-  const grid = 8.8;
+  const grid = 10.4;
   for (let x = -HALF + 20; x < HALF - 20; x += grid) for (let z = -HALF + 20; z < HALF - 20; z += grid) {
     const a = x + (random() - 0.5) * 6, b = z + (random() - 0.5) * 6, y = terrain.at(a, b), forest = noise(a / 60 + 20, b / 60), near = Math.hypot(a - wood.x, b - wood.z) < 80;
     if (y < 1.6 || !clear(a, b, 1) || terrain.slope(a, b) > 0.75 || terrain.road(a, b) > 0) continue;
-    const roll = random();
+    const roll = random(), { snow, dry, gold } = climate(a, b);
+    if (dry > 0.5) {
+      if (roll < 0.05) cactus(kit, a, y, b, 2.6 + random() * 2); else if (roll > 0.955) kit.rock(a, y, b, 0.8 + random() * 1.3, random() * 6, '#C98A5E', '#B5764C');
+      if (roll > 0.94 && roll < 0.955) { kit.at(a, y, b); kit.spot('floor', 0, 0, 0); }
+      continue;
+    }
     if (roll < (near ? 0.62 : forest > 0.58 ? 0.42 : 0.07)) {
-      const pine = near || y > 17 || noise(a / 40, b / 40 + 50) > 0.6, tone = pine ? PINES[Math.floor(random() * 2)] : LEAVES[random() < 0.12 ? 2 : Math.floor(random() * 2)];
+      const pine = snow > 0.5 || near || y > 17 || noise(a / 40, b / 40 + 50) > 0.6, tone = snow > 0.5 ? FROST : pine ? PINES[Math.floor(random() * 2)] : LEAVES[random() < (gold > 0.5 ? 0.75 : 0.08) ? 2 : Math.floor(random() * 2)];
       kit.tree(pine ? 'pine' : 'oak', a, y, b, 0.85 + random() * 0.55, tone);
     } else if (roll > 0.972) kit.rock(a, y, b, 0.7 + random() * 0.9, random() * 6);
     else if (roll > 0.966) { kit.at(a, y, b); kit.spot('chest', 0, 0, 0, random() * 6); kit.crate(1.6, 0.4); } else if (roll > 0.95) { kit.at(a, y, b); kit.spot('floor', 0, 0, 0); }

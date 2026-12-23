@@ -91,7 +91,7 @@ export class Match {
     });
     events.on('playerHurt', ({ player, from, taken, head }) => {
       this.stopUsing(player);
-      if (from && from !== player && from.team !== player.team) { from.score.damage += taken; if (head) from.score.heads++; player.lastHitBy = from; player.lastHitAt = this.time; }
+      if (from && from !== player && from.team !== player.team) { from.score.damage += taken; if (head) from.score.heads++; player.lastHitBy = from; player.lastHitAt = this.time; if (!from.brain) from.hitting = { who: player, at: this.time }; }
     });
     events.on('playerKnocked', ({ player, from }) => { if (player.vehicle) this.vehicles.leave(player); player.knockedBy = from ?? player.lastHitBy ?? null; this.stopUsing(player); });
     events.on('playerFell', (e) => this.#eliminate(e));
@@ -336,7 +336,7 @@ export class Match {
   shipAt(t) { const s = this.ship, d = t * royale.drop.speed - s.length / 2; return { x: s.x + s.dx * d, y: royale.drop.height, z: s.z + s.dz * d, yaw: Math.atan2(s.dx, s.dz) }; }
 
   #depart() {
-    const a = this.random() * Math.PI * 2, side = (this.random() - 0.5) * 260, length = SIZE + 40;
+    const a = this.random() * Math.PI * 2, side = (this.random() - 0.5) * 600, length = SIZE + 40;
     this.ship = { dx: Math.sin(a), dz: Math.cos(a), x: Math.cos(a) * side, z: -Math.sin(a) * side, length, time: 0, seconds: length / royale.drop.speed };
     this.phase = 'fly'; this.time = 0;
     for (const p of this.living) { p.aboard = true; p.safe = false; p.refresh(); p.body.collider.setEnabled(false); p.velocity.x = p.velocity.z = 0; }
