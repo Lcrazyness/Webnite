@@ -55,3 +55,18 @@
 .prompt { background: rgba(28, 24, 40, .84); border-radius: 4px; } .prompt b { font-size: 18px; font-weight: 800; } .ammo b { font-size: 40px; } .compass { width: 520px; } .strip .main { font-size: 18px; font-weight: 800; } .strip span { font-size: 12px; }
 @media (max-width: 1100px) { #rhud { --s: calc(var(--hud) * .74); } }
 #rhud .news { border: 0; } .stats { grid-template-columns: 1fr; justify-items: end; }
+
+/* One crosshair for each kind of gun. --gap is where the shots can land. */
+:is(.cross, #cross)[data-kind="ar"] i { width: 12px; }
+:is(.cross, #cross)[data-kind="smg"] i { width: 6px; height: 4px; margin: -2px 0 0 -3px; } :is(.cross, #cross)[data-kind="smg"]::before { content: ""; position: absolute; width: calc(var(--gap) * 2 + 14px); aspect-ratio: 1; translate: -50% -50%; border: 1.5px dashed rgba(255, 255, 255, .55); border-radius: 50%; }
+:is(.cross, #cross)[data-kind="pistol"] i { width: 8px; height: 3px; margin-left: -4px; } :is(.cross, #cross)[data-kind="pistol"] i:nth-child(4) { display: none; }
+:is(.cross, #cross)[data-kind="shotgun"] i { width: calc(var(--gap) * 2); height: calc(var(--gap) * 2); margin: calc(var(--gap) * -1) 0 0 calc(var(--gap) * -1); background: none; outline: 0; border: 4px solid transparent; border-top-color: #fff; border-radius: 50%; filter: drop-shadow(0 0 1px #0A1430) drop-shadow(0 0 1px #0A1430); }
+:is(.cross, #cross)[data-kind="shotgun"] i:nth-child(1) { transform: rotate(0deg); } :is(.cross, #cross)[data-kind="shotgun"] i:nth-child(2) { transform: rotate(90deg); } :is(.cross, #cross)[data-kind="shotgun"] i:nth-child(3) { transform: rotate(180deg); } :is(.cross, #cross)[data-kind="shotgun"] i:nth-child(4) { transform: rotate(270deg); }
+:is(.cross, #cross)[data-kind="sniper"] i { width: 26px; height: 2px; margin: -1px 0 0 -13px; } :is(.cross, #cross)[data-kind="sniper"] i:nth-child(1) { transform: translateX(calc(var(--gap) + 10px)); } :is(.cross, #cross)[data-kind="sniper"] i:nth-child(2) { transform: translateX(calc(var(--gap) * -1 - 10px)); } :is(.cross, #cross)[data-kind="sniper"] i:nth-child(3) { transform: translateY(calc(var(--gap) + 10px)) rotate(90deg); } :is(.cross, #cross)[data-kind="sniper"] i:nth-child(4) { display: none; }
+:is(.cross, #cross)[data-kind="explosive"] i { width: 16px; height: 16px; margin: -8px 0 0 -8px; background: none; outline: 0; border: 3px solid transparent; border-top-color: #fff; border-left-color: #fff; filter: drop-shadow(0 0 1px #0A1430) drop-shadow(0 0 1px #0A1430); }
+:is(.cross, #cross)[data-kind="explosive"] i:nth-child(1) { transform: translate(-20px, -20px); } :is(.cross, #cross)[data-kind="explosive"] i:nth-child(2) { transform: translate(20px, -20px) rotate(90deg); } :is(.cross, #cross)[data-kind="explosive"] i:nth-child(3) { transform: translate(20px, 20px) rotate(180deg); } :is(.cross, #cross)[data-kind="explosive"] i:nth-child(4) { transform: translate(-20px, 20px) rotate(270deg); }
+:is(.cross, #cross).none::before { display: none; } #cross.blocked[data-kind="shotgun"] i { background: none; border-top-color: var(--red); }
+
+/* Loot of the fallen, with the time it has left */
+.pins .loot { padding: 2px 8px; font-size: 15px; font-variant-numeric: tabular-nums; background: rgba(22, 18, 38, .72); border-radius: 4px; } .pins .loot::after { display: none; } .pins .soon { color: #FF9A92; animation: hurry .5s infinite alternate; } @keyframes hurry { to { opacity: .45; } }
+#floats, #tags { background: none !important; border-radius: 0 !important; } #floats, #tags { position: absolute; inset: 0; text-shadow: 0 1px 3px rgba(5, 14, 40, .8); }

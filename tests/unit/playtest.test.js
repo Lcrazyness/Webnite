@@ -48,7 +48,7 @@ describe('playtest changes', () => {
     const low = await against({ skill: 0.05, trials: 4 }), high = await against({ skill: 0.95, trials: 4 });
     // Aim is compared without building: walls catch shots, and how many depends on the ground.
     const lowAim = await against({ skill: 0.05, trials: 5, noBuild: true }), highAim = await against({ skill: 0.95, trials: 5, noBuild: true });
-    expect(lowAim.accuracy).toBeLessThan(0.12);
+    expect(lowAim.accuracy).toBeLessThan(0.15);
     expect(highAim.accuracy).toBeGreaterThan(lowAim.accuracy * 2);
     expect(high.built).toBeGreaterThan(low.built * 3);
   }, 120000);

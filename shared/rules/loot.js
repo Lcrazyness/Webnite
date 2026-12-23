@@ -54,6 +54,9 @@ export class Ground {
 
   take(d) { this.cells.get(this.#key(d.x, d.z))?.delete(d); this.version++; return this.all.delete(d.id); }
 
+  /** What the eliminated leave behind goes after a while. */
+  expire(now) { for (const d of this.all.values()) if (d.until <= now) { this.take(d); this.events.emit('lootGone', { drop: d }); } }
+
   * near(x, z, r) {
     for (let i = Math.floor((x - r) / CELL); i <= Math.floor((x + r) / CELL); i++) for (let j = Math.floor((z - r) / CELL); j <= Math.floor((z + r) / CELL); j++) {
       const set = this.cells.get(`${i},${j}`);

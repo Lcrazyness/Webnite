@@ -7,8 +7,11 @@ import { settings } from '../core/settings.js';
 
 const RAD = Math.PI / 180;
 
+const SOUND = { pistol: 'pistol', smg: 'smg', ar: 'ar', shotgun: 'shotgun', sniper: 'sniper' };
+
+/** `actors` may grow while the game runs. */
 export function listen({ sim, player, actors, follow, hud, water, effects, duels }) {
-  const { events } = sim, actorOf = new Map(actors.map((a) => [a.player, a]));
+  const { events } = sim, actorOf = { get: (p) => actors.find((a) => a.player === p) };
   const mine = (name, tell) => events.on(name, (e) => { if (e.player === player) tell(e); });
   const to = new THREE.Vector3();
 
@@ -25,18 +28,21 @@ export function listen({ sim, player, actors, follow, hud, water, effects, duels
   mine('grappleMissed', () => hud.say('The hook found nothing to hold'));
   mine('grappleReleased', ({ reason }) => { if (reason === 'snapped') hud.say('The rope snapped on a wall'); });
 
-  events.on('weaponFired', ({ player: p, spec, to: at, normal, target, head }) => {
+  events.on('weaponFired', ({ player: p, spec, rays }) => {
     const actor = actorOf.get(p);
-    play('ar', { ...(p === player ? {} : { at: p.position }), gap: 0.02 });
-    to.set(at.x, at.y, at.z);
+    play(SOUND[spec.class] ?? 'ar', { ...(p === player ? {} : { at: p.position }), gap: 0.02 });
     actor.animator.fired();
-    effects.shot(actor.barrel(), to);
-    if (normal) effects.chip(to, normal, target ? (head ? 'head' : target.health.armor > 0 ? 'armor' : 'body') : 'wall');
+    for (const { to: at, normal, target, head } of rays) {
+      to.set(at.x, at.y, at.z);
+      effects.shot(actor.barrel(), to);
+      if (normal) effects.chip(to, normal, target ? (head ? 'head' : target.health.armor > 0 ? 'armor' : 'body') : 'wall');
+    }
     if (p !== player) return;
     const [up, side] = spec.kick, k = p.aiming ? 0.7 : 1;
     follow.turn((Math.random() * 2 - 1) * side * RAD * k, -up * RAD * k);
   });
-  events.on('playerHurt', ({ player: p, from, head, broke }) => {
+  events.on('playerHurt', ({ player: p, from, head, broke, taken }) => {
+    if (from === player && p !== player && taken > 0 && settings.damageNumbers) hud.number(p, taken, head, p.health.armor > 0 || broke);
     if (p === player) {
       if (from) hud.struck(from.position);
       if (broke) hud.say('Your armor is gone');
@@ -49,5 +55,5 @@ export function listen({ sim, player, actors, follow, hud, water, effects, duels
 
   events.on('roundReady', ({ round }) => hud.banner(`Round ${round}`, combat.duel.countdownSeconds));
   events.on('roundStarted', () => hud.banner('Fight!', 0.9));
-  events.on('roundOver', ({ winner, reason }) => hud.banner(winner < 0 ? 'A draw. Go again' : `${winner === 0 ? 'You take the round' : `${SALVAGERS[actorOf.get(duels.foe.player).who]} takes the round`}${reason === 'time' ? ' on time' : ''}`, combat.duel.afterSeconds));
+  events.on('roundOver', ({ winner, reason }) => hud.banner(winner < 0 ? 'A draw. Go again' : `${winner === 0 ? (duels.custom ? 'Your team takes the round' : 'You take the round') : duels.custom ? 'The other team takes the round' : `${SALVAGERS[actorOf.get(duels.foe.player).who]} takes the round`}${reason === 'time' ? ' on time' : ''}`, combat.duel.afterSeconds));
 }

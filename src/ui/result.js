@@ -6,9 +6,9 @@ const $ = (id) => document.getElementById(id);
 
 export function showResult(r) {
   const now = r.progress, accuracy = r.stats.shots ? Math.round((100 * r.stats.hits) / r.stats.shots) : 0;
-  $('result-title').textContent = r.won ? 'You won' : 'You lost';
-  $('result-score').textContent = `${r.score[0]} to ${r.score[1]} against ${SALVAGERS[r.who]}, ${r.tier}`;
-  $('result-stats').replaceChildren(...[['Damage', Math.round(r.stats.damage)], ['Accuracy', `${accuracy}%`], ['Headshots', r.stats.heads]].flatMap(([k, v]) => {
+  $('result-title').textContent = r.won ? (r.custom ? 'Your team won' : 'You won') : r.custom ? 'Your team lost' : 'You lost';
+  $('result-score').textContent = r.custom ? `${r.score[0]} to ${r.score[1]}, ${r.sides[0]} v ${r.sides[1]}` : `${r.score[0]} to ${r.score[1]} against ${SALVAGERS[r.who]}, ${r.tier}`;
+  $('result-stats').replaceChildren(...[...(r.custom ? [['Eliminations', r.stats.elims]] : []), ['Damage', Math.round(r.stats.damage)], ['Accuracy', `${accuracy}%`], ['Headshots', r.stats.heads]].flatMap(([k, v]) => {
     const dt = document.createElement('dt'), dd = document.createElement('dd');
     dt.textContent = k; dd.textContent = v;
     return [dt, dd];

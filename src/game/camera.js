@@ -39,7 +39,7 @@ export class FollowCamera {
     const skip = Math.max(0, (feet.x - from.x) * d.x + (feet.y + 1.2 - from.y) * d.y + (feet.z - from.z) * d.z) + 0.3;
     this.sight.origin = { x: from.x + d.x * skip, y: from.y + d.y * skip, z: from.z + d.z * skip };
     this.sight.dir = { x: d.x, y: d.y, z: d.z };
-    const hit = this.world.castRay(this.sight, distance, true, shooter ? undefined : RAPIER.QueryFilterFlags.ONLY_FIXED, undefined, shooter?.body.collider), t = skip + (hit ? hit.timeOfImpact : distance);
+    const hit = this.world.castRay(this.sight, distance, true, shooter ? undefined : RAPIER.QueryFilterFlags.ONLY_FIXED, undefined, shooter?.body.collider), near = shooter?.weapon?.cover?.ray(this.sight.origin, this.sight.dir, hit ? hit.timeOfImpact : distance, true) ?? hit, t = skip + (near ? near.timeOfImpact : distance);
     return { x: from.x + d.x * t, y: from.y + d.y * t, z: from.z + d.z * t };
   }
 

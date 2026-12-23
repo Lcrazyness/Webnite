@@ -1,9 +1,9 @@
 # WEBNITE
 
-A battle royale for the browser. You and 99 bots drop from an airship onto an island about 1.5 kilometres across, loot, build, drive and fight until one team is left. It runs fully on your computer; there is no online play yet.
+A battle royale for the browser. You and 99 bots drop from an airship onto an island almost 2 kilometres across, loot, build, drive and fight until one team is left. It runs fully on your computer; there is no online play yet.
 
 - **Play now:** open `playable/WEBNITE.html`, or https://lcrazyness.github.io/Webnite/
-- **Modes:** Solo, Duos, Trios, Squads and Ranked Solo, each with a No build switch. Duels and free practice are there too.
+- **Modes:** Solo, Duos, Trios, Squads and Ranked Solo, each with a No build switch. Duels, custom duels with teams you build yourself, and free practice are there too.
 - **Progress:** levels, ranks, quests, a pass, a shop and a locker, saved in your browser. Everything is earned by playing.
 
 ## Run it
@@ -23,7 +23,7 @@ Open the page and hold the device sideways. The left thumb moves (push far to sp
 
 ## If it lags
 
-Turn on Low detail mode in Settings, under Video.
+Turn on Low detail mode in Settings, under Video. Keep Culling on; it skips scenery you cannot see. High detail mode needs a strong graphics card.
 
 ## Test it
 

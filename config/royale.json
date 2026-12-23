@@ -5,7 +5,7 @@
   "shield": 100,
   "drop": {
     "height": 250,
-    "speed": 58,
+    "speed": 66,
     "openHeight": 42,
     "dive": {
       "fall": 26,
@@ -19,31 +19,31 @@
     }
   },
   "storm": {
-    "first": 960,
+    "first": 1250,
     "lootSeconds": 100,
     "phases": [
       {
         "wait": 60,
         "shrink": 95,
-        "radius": 610,
+        "radius": 800,
         "damage": 1
       },
       {
         "wait": 85,
         "shrink": 90,
-        "radius": 385,
+        "radius": 490,
         "damage": 1
       },
       {
         "wait": 75,
         "shrink": 75,
-        "radius": 225,
+        "radius": 270,
         "damage": 2
       },
       {
         "wait": 65,
         "shrink": 60,
-        "radius": 120,
+        "radius": 135,
         "damage": 4
       },
       {
@@ -128,7 +128,7 @@
       "shells": 6,
       "rockets": 2
     },
-    "supplySeconds": [
+    "deathSeconds": 120, "supplySeconds": [
       210,
       360,
       510,

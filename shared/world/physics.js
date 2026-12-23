@@ -25,6 +25,9 @@ export const holdsHook = (world, collider) => !slick.get(world)?.has(collider.ha
 export function createPhysics(level) {
   const world = new RAPIER.World({ x: 0, y: -movement.air.gravity, z: 0 });
   world.timestep = 1 / movement.stepsPerSecond;
+  // After every step the engine walks its whole list of colliders to find ones that soft bodies made or tore off. This game has
+  // no soft bodies and an island of 36,000 colliders, so that search was most of the cost of a step.
+  world.mapNewSoftBodies = () => {};
   slick.set(world, new Set());
   for (const { size, position, rotation, glass } of level.boxes) {
     const collider = world.createCollider(RAPIER.ColliderDesc.cuboid(size[0] / 2, size[1] / 2, size[2] / 2)

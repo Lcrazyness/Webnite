@@ -14,11 +14,11 @@ import { BACKS, GLIDERS, HEALS, LOOT, PICKS } from '../../src/render/wares.js';
 beforeAll(() => initPhysics());
 
 describe('the island', () => {
-  it('has more than 1.6 square kilometres of land and 34 places on it', () => {
+  it('has more than 2.8 square kilometres of land and 56 places on it', () => {
     const terrain = new Terrain(); let land = 0;
     for (let x = -SIZE / 2 + 4; x < SIZE / 2; x += 8) for (let z = -SIZE / 2 + 4; z < SIZE / 2; z += 8) if (terrain.at(x, z) > 0.2) land += 64;
-    expect(land).toBeGreaterThan(1.6e6);
-    expect(PLACES.length).toBe(34);
+    expect(land).toBeGreaterThan(2.8e6);
+    expect(PLACES.length).toBe(56);
     for (const p of PLACES) expect([p.id, terrain.at(p.x, p.z) > 0.2]).toEqual([p.id, true]);
   });
 });

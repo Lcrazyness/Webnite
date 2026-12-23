@@ -5,7 +5,7 @@ import { createRandom } from '../sim/random.js';
 import { addXp, cleanProgress, freshProgress, movePoints } from './progress.js';
 
 export const ITEMS = catalog.items, TYPES = catalog.types, PASS = catalog.pass, BUNDLES = catalog.bundles;
-const byKey = new Map(ITEMS.map((i) => [i.id, i])), KEEP = 20, DAY = 864e5;
+const byKey = new Map(ITEMS.map((i) => [i.id, i])), KEEP = 60, DAY = 864e5;
 export const itemOf = (id) => byKey.get(id) ?? null;
 export const ofType = (type) => ITEMS.filter((i) => i.type === type);
 const starters = ITEMS.filter((i) => i.from === 'start');
@@ -153,13 +153,41 @@ export function finishMatch(profile, r) {
   for (const q of [...active.daily, ...active.weekly]) now[q.id] = Math.min(q.goal, (now[q.id] ?? 0) + (counts[q.count] ?? 0));
   const stats = { ...next.stats };
   for (const k of ['matches', 'wins', 'top10', 'top25', 'elims', 'damage', 'heads', 'opened', 'mats', 'built', 'healed', 'revives', 'minutes']) stats[k] = Math.round(((stats[k] ?? 0) + (counts[k] ?? 0)) * 10) / 10;
+  // The same counts again for this mode alone, so the career page can show modes apart.
+  tallyMode(stats, r.mode, counts);
   stats.bestElims = Math.max(stats.bestElims ?? 0, r.elims); stats.bestPlace = Math.min(stats.bestPlace ?? 999, r.place);
   stats[`${r.mode}Matches`] = (stats[`${r.mode}Matches`] ?? 0) + 1; if (won) stats[`${r.mode}Wins`] = (stats[`${r.mode}Wins`] ?? 0) + 1;
-  next = { ...next, stats, quests: { ...next.quests, now }, history: [{ at: r.at, mode: r.mode, noBuild: !!r.noBuild, place: r.place, elims: r.elims, damage: Math.round(r.damage), seconds: Math.round(r.seconds), xp: gained }, ...next.history].slice(0, KEEP) };
+  next = { ...next, stats, quests: { ...next.quests, now }, history: [{ at: r.at, mode: r.mode, heads: r.heads, noBuild: !!r.noBuild, place: r.place, elims: r.elims, damage: Math.round(r.damage), seconds: Math.round(r.seconds), xp: gained }, ...next.history].slice(0, KEEP) };
   const level = next.progress.level;
   next = earn({ ...next, cogs: next.cogs + coins }, gained);
   const points = r.ranked ? bonus(quests.match.ranked.top, r.place) + Math.min(quests.match.ranked.mostElims, r.elims * quests.match.ranked.perElim) : 0;
   if (r.ranked) next = { ...next, progress: movePoints(next.progress, points) };
   if (won) for (const i of ITEMS) if (i.from === 'win') next = give(next, i.id);
   return { profile: next, xp: gained, cogs: coins + (next.progress.level - level) * cogs.perLevel, levels: next.progress.level - level, points: next.progress.points - profile.progress.points, unlocked: next.owned.filter((id) => !profile.owned.includes(id)) };
+}
+
+const PER_MODE = ['elims', 'damage', 'heads', 'top10', 'opened', 'mats', 'built', 'healed', 'revives', 'minutes', 'matches', 'wins', 'shots', 'hits', 'rounds'];
+/** Add one match to the counts of one mode: stats['solo.heads'] and so on. */
+function tallyMode(stats, mode, counts) {
+  for (const k of PER_MODE) if (counts[k]) stats[`${mode}.${k}`] = Math.round(((stats[`${mode}.${k}`] ?? 0) + counts[k]) * 10) / 10;
+  stats[`${mode}.best`] = Math.max(stats[`${mode}.best`] ?? 0, counts.elims ?? 0);
+}
+
+/**
+ * A duel is over: keep it in the career. Level and rank are handled by applyResult.
+ * @param {{mode: 'casual' | 'rankedDuel' | 'custom', won: boolean, score: number[], sides: number[], elims: number, damage: number, heads: number, shots: number, hits: number, seconds: number, xp: number, at: number}} r
+ */
+export function finishDuel(profile, r) {
+  const stats = { ...profile.stats };
+  tallyMode(stats, r.mode, { ...r, matches: 1, wins: r.won ? 1 : 0, minutes: r.seconds / 60, rounds: r.score[0] });
+  const { at, mode, won, score, sides, elims, heads, xp } = r;
+  return { ...profile, stats, history: [{ at, mode, won, score, sides, elims, heads, damage: Math.round(r.damage), seconds: Math.round(r.seconds), xp }, ...profile.history].slice(0, KEEP) };
+}
+
+/** What the career page shows: every mode together, one group, or one mode. Matches from before modes were counted apart only have totals. */
+export function careerOf(profile, modes) {
+  const { stats: s } = profile, out = Object.fromEntries(PER_MODE.map((k) => [k, modes.reduce((n, m) => n + (s[`${m}.${k}`] ?? 0), 0)]));
+  out.best = Math.max(0, ...modes.map((m) => s[`${m}.best`] ?? 0));
+  for (const m of modes) { out.matches += Math.max(0, (s[`${m}Matches`] ?? 0) - (s[`${m}.matches`] ?? 0)); out.wins += Math.max(0, (s[`${m}Wins`] ?? 0) - (s[`${m}.wins`] ?? 0)); }
+  return out;
 }

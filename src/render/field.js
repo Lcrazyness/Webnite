@@ -47,7 +47,7 @@ export class Field {
 
     this.ship = new THREE.Mesh(shapeOf('prop', 'airship'), gearMaterial()); this.ship.visible = false; this.group.add(this.ship);
     this.storm = stormWall(); this.group.add(this.storm);
-    this.crowd = this.#pool('prop', 'figure', 110); this.chutes = this.#pool('glider', 'tarp', 110);
+    this.crowd = this.#pool('prop', 'figure', 110); this.crowdGuns = this.#pool('prop', 'figureGun', 110); this.chutes = this.#pool('glider', 'tarp', 110);
     this.weak = new THREE.Mesh(new THREE.RingGeometry(0.07, 0.13, 20), new THREE.MeshBasicMaterial({ color: '#66E0FF', transparent: true, opacity: 0.95, depthTest: false, side: THREE.DoubleSide })); this.weak.renderOrder = 9; this.weak.visible = false; this.group.add(this.weak);
     this.pin = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.35, 260, 8, 1, true), new THREE.MeshBasicMaterial({ color: '#FFE14D', transparent: true, opacity: 0.4, depthWrite: false, side: THREE.DoubleSide, fog: false })); this.pin.visible = false; this.group.add(this.pin);
     this.time = 0; this.sort = 0; this.near = [];
@@ -150,15 +150,18 @@ export class Field {
       if (!b.open) this.#put(this.beams, b.x, b.y + 0.1, b.z, 0, s.set(3.4, 0.9 + Math.sin(this.time * 3) * 0.12, 2.6), 0, name === 'ammobox' ? '#5C8A3C' : '#FFC93C');
       if (b.kind === 'supply' && b.falling) this.#put(this.beams, b.x, b.floor, b.z, 0, s.set(5, 40, 5), 0, '#66B8FF');
     }
+    const { seen } = match.cover; seen.length = 0;
     for (const p of match.living) {
       if (p.aboard || detailed.has(p)) continue;
       // Far players are simulated a few times a second; glide between those steps.
-      const w = (p.view ??= { ...p.position }), k = Math.hypot(w.x - p.position.x, w.z - p.position.z) > 8 ? 1 : Math.min(1, dt * 9);
+      const w = (p.view ??= { x: p.position.x, y: p.position.y, z: p.position.z, player: p }), k = Math.hypot(w.x - p.position.x, w.z - p.position.z) > 8 ? 1 : Math.min(1, dt * 9);
       w.x += (p.position.x - w.x) * k; w.y += (p.position.y - w.y) * k; w.z += (p.position.z - w.z) * k;
       const { x, y, z } = w, far = Math.hypot(x - eye.x, z - eye.z);
       if (far > 420) continue;
+      seen.push(w); // Shots at them count where you see them.
       const bob = p.flatSpeed > 1 ? Math.abs(Math.sin(this.time * 9 + p.team)) * 0.08 : 0;
       this.#put(this.crowd, x, p.knocked ? y - 0.5 : y + bob, z, p.yaw, 1, p.state === 'dive' ? 1.2 : 0, `hsl(${(p.look ?? 0) % 360},55%,62%)`);
+      if (p.weapon.item && !p.knocked && p.state !== 'dive' && p.state !== 'glide') this.#put(this.crowdGuns, x, y + bob, z, p.yaw);
       if (p.state === 'glide') this.#put(this.chutes, x, y - 0.6, z, p.yaw, 1);
     }
     for (const r of match.rockets) this.#put(this.#pool('prop', 'charge'), r.x, r.y, r.z, Math.atan2(r.dx, r.dz), 1.5, -Math.asin(r.dy / (Math.hypot(r.dx, r.dy, r.dz) || 1)));

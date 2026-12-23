@@ -7,7 +7,7 @@ const give = (page, change) => page.evaluate((c) => { const { store } = window.w
 test('every page opens without complaints', async ({ page }) => {
   const problems = watch(page);
   await lobby(page);
-  for (const [tab, title] of [['locker', 'Outfits'], ['shop', 'Item shop'], ['pass', 'Season 1'], ['quests', 'Daily quests'], ['career', 'Battle royale'], ['settings', 'Settings']]) {
+  for (const [tab, title] of [['locker', 'Outfits'], ['shop', 'Item shop'], ['pass', 'Season 1'], ['quests', 'Daily quests'], ['career', 'All modes'], ['settings', 'Settings']]) {
     await page.locator(`[data-tab="${tab}"]`).click();
     await expect(page.getByRole('heading', { name: title }).first()).toBeVisible();
   }

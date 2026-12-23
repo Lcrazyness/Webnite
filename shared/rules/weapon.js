@@ -63,6 +63,7 @@ export class Weapon {
   /** Current spread in degrees, the half-angle of the cone. */
   spreadOf(player) {
     const g = this.spec;
+    if (g.scope && player.aiming) return 0; // Through a scope the shot goes exactly where the cross is.
     let s = player.aiming ? g.aim : g.hip;
     if (player.state === 'air' || player.state === 'swing') s += g.air * (g.scope ? 1.5 : 1);
     else if (player.crouched) s *= g.crouch;
@@ -115,11 +116,12 @@ export class Weapon {
     if (this.item.ammo === 0) this.startReload(player);
   }
 
-  /** What a straight line from the player's eyes toward `dir` meets first, players included. */
+  /** What a straight line from the player's eyes toward `dir` meets first: players, solid things, and leaves or trim (`cover`). `owner` is set for loose things. */
   trace(player, dir, range = this.spec?.range ?? 90) {
     this.ray.origin = { x: player.position.x, y: player.position.y + eyeHeight(player), z: player.position.z };
     this.ray.dir = dir;
-    return this.world.castRayAndGetNormal(this.ray, range, true, undefined, undefined, player.body.collider);
+    const hit = this.world.castRayAndGetNormal(this.ray, range, true, undefined, undefined, player.body.collider);
+    return this.cover?.ray(this.ray.origin, dir, hit ? hit.timeOfImpact : range, !player.brain) ?? hit;
   }
 
   static direction(player, aimAt) {
@@ -145,11 +147,11 @@ export class Weapon {
       x /= l; y /= l; z /= l;
       const hit = this.trace(player, { x, y, z }), distance = hit ? hit.timeOfImpact : g.range;
       const from = this.ray.origin, to = { x: from.x + x * distance, y: from.y + y * distance, z: from.z + z * distance };
-      const owner = (hit && player.others?.(hit.collider.handle)) || null, target = owner?.health ? owner : null;
+      const owner = (hit && (hit.owner ?? player.others?.(hit.collider.handle))) || null, target = owner?.health ? owner : null;
       const far = clamp((distance - g.falloffFrom) / (g.falloffTo - g.falloffFrom), 0, 1);
       const shot = { to, normal: hit?.normal ?? null, target, thing: target ? null : owner, head: false, damage: 0 };
       if (target?.alive && !(player.team >= 0 && target.team === player.team)) {
-        shot.head = !target.knocked && to.y > target.position.y + target.body.height - config.headSize;
+        shot.head = !target.knocked && to.y + (hit.lift ?? 0) > target.position.y + target.body.height - config.headSize;
         shot.damage = g.damage * lerp(1, g.falloffShare, far) * (shot.head ? g.headshot : 1);
         const t = total.get(target) ?? { damage: 0, head: false, distance };
         t.damage += shot.damage; t.head ||= shot.head;

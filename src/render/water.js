@@ -40,6 +40,17 @@ export class Water {
           // One flat colour with a few slow waves.
           vec3 c = mix(vec3(0.022, 0.150, 0.185), vec3(0.03, 0.30, 0.56), uBright) * (noise(p * vec2(0.10, 0.34) + uTime * 0.1) < 0.45 ? 0.84 : 1.0);
           gl_FragColor = vec4(c, gl_FrontFacing ? 0.9 : 0.8);
+          #elif defined(HIGH)
+          // Real water: small waves that bend the light, sky on it at flat angles, the sun broken into glitter.
+          vec3 toEye = cameraPosition - vAt; float away = length(toEye); vec3 eye = toEye / max(away, 0.001);
+          vec2 slope = vec2(0.0); float size = 0.16, tall = 1.0;
+          for (int i = 0; i < 5; i++) { vec2 q = p * size + vec2(uTime * 0.35, uTime * 0.22) * (0.5 + float(i) * 0.3) * (i == 1 || i == 3 ? -1.0 : 1.0); float e = 0.35, h = noise(q); slope += vec2(noise(q + vec2(e, 0.0)) - h, noise(q + vec2(0.0, e)) - h) * tall / e * smoothstep(420.0 / (1.0 + float(i) * 2.2), 20.0, away); size *= 2.1; tall *= 0.72; }
+          vec3 n = normalize(vec3(-slope.x * 0.22, 1.0, -slope.y * 0.22)); if (!gl_FrontFacing) n = -n;
+          float facing = max(dot(n, eye), 0.0), mirror = 0.02 + 0.98 * pow(1.0 - facing, 5.0); vec3 r = reflect(-eye, n), sun = normalize(vec3(14.0, 26.0, 10.0));
+          vec3 above = mix(vec3(0.62, 0.70, 0.78), vec3(0.12, 0.27, 0.55), clamp(r.y * 1.4, 0.0, 1.0)), body = mix(vec3(0.004, 0.06, 0.11), vec3(0.02, 0.22, 0.27), clamp(0.35 + slope.x * 0.4, 0.0, 1.0));
+          vec3 c = mix(body, above, mirror) + vec3(1.0, 0.86, 0.62) * pow(max(dot(r, sun), 0.0), 420.0) * 7.0;
+          c = mix(c, vec3(0.8), smoothstep(0.72, 0.86, noise(p * 0.8 + slope)) * smoothstep(0.62, 0.8, noise(p * 0.13 - uTime * 0.04)) * 0.4);
+          gl_FragColor = vec4(c, gl_FrontFacing ? mix(0.8, 0.98, mirror) : 0.8);
           #else
           vec2 bend = vec2(noise(p * 0.22 + uTime * 0.10), noise(p * 0.22 + 40.0 - uTime * 0.08));
           float swell = noise(p * vec2(0.10, 0.34) + bend * 2.2 + vec2(uTime * 0.10, uTime * 0.05));
@@ -61,7 +72,7 @@ export class Water {
           #include <fog_fragment>
         }`,
     });
-    onLite(material, (low) => { material.defines = low ? { LOW: 1 } : {}; });
+    onLite(material, (low, high) => { material.defines = low ? { LOW: 1 } : high ? { HIGH: 1 } : {}; });
     const sheet = new THREE.Mesh(new THREE.PlaneGeometry(size, size).rotateX(-Math.PI / 2), material);
     sheet.position.set(0, height, z);
     sheet.renderOrder = 5;

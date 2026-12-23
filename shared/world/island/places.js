@@ -1,5 +1,6 @@
 // What stands in each named place. Coordinates are metres from the middle of the place.
 import { createRandom } from '../../sim/random.js';
+import { more } from './places2.js';
 import { HOMES, PLACES } from './terrain.js';
 
 const PAINT = [['#F2C14E', '#8C4A2F', '#B5432E'], ['#6FB7D6', '#F4EFE0', '#2F5D8C'], ['#E8806A', '#FFF1DC', '#7B2F3E'], ['#8CC084', '#F4EFE0', '#3E6B4A'], ['#EFE3C8', '#8C6A4A', '#C8553D'], ['#C39BD3', '#F7F0FA', '#5B3A78']];
@@ -395,6 +396,6 @@ function home(k, p, r, i) {
 }
 
 export function buildPlaces(kit) {
-  PLACES.forEach((p, i) => build[p.id](kit, p, createRandom(4200 + i * 17)));
+  PLACES.forEach((p, i) => (build[p.id] ?? more[p.id])(kit, p, createRandom(4200 + i * 17)));
   HOMES.forEach((p, i) => home(kit, p, createRandom(5100 + i * 13), i));
 }

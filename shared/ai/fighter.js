@@ -11,15 +11,34 @@ const flat = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 
 export class Fighter {
   /** @param {{player: object, foe: object, nav: import('./nav.js').Nav, events: object, ability: object, persona: object, random: () => number}} parts */
-  constructor({ player, foe, nav, events, ability, persona, random }) {
+  constructor({ player, foe, foes = [foe], nav, events, ability, persona, random }) {
+    foe ??= foes[0];
+    /** Everyone on the other side. `foe` is the one being fought now. */
+    this.foes = foes; this.pick = random() * 0.4;
     Object.assign(this, { player, foe, nav, ability, persona, random });
     this.command = emptyCommand();
     this.senses = new Senses(player, foe, ability);
     this.stops = [
-      events.on('weaponFired', ({ player: who }) => { if (who === foe && flat(foe.position, player.position) < 45) this.senses.hear(foe.position, 5, random); }),
-      events.on('playerHurt', ({ player: who, from }) => { if (who === player && from === foe) { this.senses.hear(foe.position, 2.5, random); this.stung = 1; } }),
+      events.on('weaponFired', ({ player: who }) => { if (foes.includes(who) && !this.senses.aware && flat(who.position, player.position) < 45) { this.face(who); this.senses.hear(who.position, 5, random); } }),
+      events.on('playerHurt', ({ player: who, from }) => { if (who === player && foes.includes(from)) { this.bitten = from; if (!this.senses.aware) this.face(from); this.senses.hear(from.position, 2.5, random); this.stung = 1; } }),
     ];
     this.reset();
+  }
+
+  /** Turn to another opponent. */
+  face(foe) { if (this.foe === foe) return; this.foe = foe; this.senses.foe = foe; this.senses.reset(); }
+
+  /** With several opponents: the nearest one in sight, then whoever just hurt me. Sticks with a choice unless another is clearly better. */
+  #pickFoe() {
+    const { player, senses } = this, p = player.position, eye = { x: p.x, y: p.y + eyeHeight(player), z: p.z };
+    let best = null, low = Infinity;
+    for (const f of this.foes) {
+      if (!f.alive) continue;
+      const at = f.position, d = flat(at, p), seen = senses.clear(eye, { x: at.x, y: at.y + f.body.height - 0.2, z: at.z });
+      const cost = d + (seen ? 0 : 24) - (f === this.foe ? 5 : 0) - (f === this.bitten && this.stung > 0 ? 7 : 0) + f.health.share * 5;
+      if (cost < low) { low = cost; best = f; }
+    }
+    if (best) this.face(best);
   }
 
   dispose() { for (const stop of this.stops) stop(); }
@@ -127,13 +146,14 @@ export class Fighter {
   step(frozen = false) {
     const { player, foe, senses, persona, ability, random, command } = this, dt = STEP, p = player.position;
     if (frozen || !player.alive) { Object.assign(command, emptyCommand(), { yaw: this.yaw }); return command; }
+    if (this.foes.length > 1 && (this.pick -= dt) <= 0) { this.pick = foe.alive ? 0.45 : 0.15; this.#pickFoe(); }
     senses.update(dt, this.yaw);
     this.stung = Math.max(0, this.stung - dt * 0.35);
     this.think -= dt;
     if (this.think <= 0 || (senses.aware && !this.wasAware)) this.#chooseGoal();
     this.wasAware = senses.aware;
 
-    const along = this.#along(), sight = this.#look(dt, along), fighting = senses.aware && foe.alive;
+    const along = this.#along(), sight = this.#look(dt, along), fighting = senses.aware && this.foe.alive;
     this.#shoot(dt, sight);
     let x = 0, z = 0;
     if (along) { x = along.x; z = along.z; }

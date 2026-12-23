@@ -17,6 +17,8 @@ import { passPage } from './pages/pass.js';
 import { questsPage } from './pages/quests.js';
 import { fillScreen } from '../core/device.js';
 import { settingsPage } from './pages/settings.js';
+import { teamsPage } from './pages/teams.js';
+import { sizeOf } from '../../shared/rules/customDuel.js';
 import { shopPage } from './pages/shop.js';
 
 /** Everything the Play button can start. */
@@ -28,12 +30,13 @@ export const MODES = {
   ranked: { name: 'Ranked Solo', text: 'Tougher bots, and your rank at stake', art: ['#6A3A12', '#E8A93A', '#FFF1B8'], group: 'Battle royale' },
   casual: { name: 'Duel', text: 'One bot, best of three rounds', art: ['#14566B', '#3FB6C9', '#FFE1A6'], group: 'Harbor' },
   rankedDuel: { name: 'Ranked duel', text: 'One bot, with your rank at stake', art: ['#5A2A6B', '#C36AC9', '#FFD9A6'], group: 'Harbor' },
+  custom: { name: 'Custom duel', text: 'Build both teams: any size, skill and weapon', art: ['#7A2B2B', '#E8743A', '#FFE9A8'], group: 'Harbor' },
   explore: { name: 'Free practice', text: 'Swing, swim and run the courses', art: ['#1E6B4A', '#6BCF8E', '#F3FFC8'], group: 'Harbor' },
 };
 const TABS = { play: 'Play', shop: 'Shop', locker: 'Locker', pass: 'Passes', quests: 'Quests', career: 'Career', settings: 'Settings' };
-const PAGES = { play: playPage, locker: lockerPage, shop: shopPage, pass: passPage, quests: questsPage, career: careerPage, settings: settingsPage };
+const PAGES = { play: playPage, locker: lockerPage, shop: shopPage, pass: passPage, quests: questsPage, career: careerPage, settings: settingsPage, teams: teamsPage };
 const NEWS = [
-  { title: 'Now on your phone', text: 'Play every mode with touch controls. Button size and look speed are in Settings.', go: null, art: ['#2B63D9', '#51B7FF', '#FFE58A'] },
+  { title: 'The island grew', text: '22 new places to find, from Snowglobe Village to Mirage Oasis. And you can now build your own duel teams.', go: null, art: ['#2B63D9', '#51B7FF', '#FFE58A'] },
   { title: 'Season 1: High Tide', text: '25 tiers of outfits, gliders and emotes, with a free track.', go: 'pass', art: ['#1C0B3F', '#6A2BC2', '#E08AFF'] },
   { title: 'Fresh stock every day', text: 'Spend the Cogs you earn. No real money anywhere.', go: 'shop', art: ['#5A1B3C', '#E8653A', '#FFD27A'] },
 ];
@@ -102,7 +105,7 @@ export class Lobby {
     }, 70);
   }
   cancel() { if (!this.finding) return; clearInterval(this.finding.timer); this.finding = null; if (!this.root.hidden) this.draw(); }
-  options() { const m = settings.mode; return royale.modes[m] ? { kind: 'royale', mode: m, noBuild: settings.noBuild } : { kind: m === 'explore' ? 'explore' : 'duel', ranked: m === 'rankedDuel' }; }
+  options() { const m = settings.mode; return royale.modes[m] ? { kind: 'royale', mode: m, noBuild: settings.noBuild } : { kind: m === 'explore' ? 'explore' : 'duel', ranked: m === 'rankedDuel', custom: m === 'custom' }; }
 
   /** Escape, the B button, bumpers and Start. */
   act(what) {
@@ -122,11 +125,12 @@ function playPage(ui) {
   ui.scene.party = team;
   const set = (key, v) => { settings[key] = v; saveSettings(); ui.refresh(); };
   if (choosing) {
-    const tile = ([id, x]) => h(`button.mode${settings.mode === id ? '.on' : ''}`, { 'data-mode': id, 'data-first': settings.mode === id, style: { background: `linear-gradient(160deg, ${x.art[0]}, ${x.art[1]} 75%, ${x.art[2]} 140%)` }, onclick: () => { choosing = false; set('mode', id); ui.lobby.root.querySelector('#play')?.focus(); } }, h('b', x.name), h('span', x.text));
+    const tile = ([id, x]) => h(`button.mode${settings.mode === id ? '.on' : ''}`, { 'data-mode': id, 'data-first': settings.mode === id, style: { background: `linear-gradient(160deg, ${x.art[0]}, ${x.art[1]} 75%, ${x.art[2]} 140%)` }, onclick: () => { choosing = false; set('mode', id); ui.lobby.root.querySelector('#play')?.focus(); } }, icon(id, 'big'), h('b', x.name), h('span', x.text));
     return h('div.page.modes', { 'aria-label': 'Choose a mode' }, h('header', h('h1', 'Choose a mode'), h('button.btn', { onclick: () => { choosing = false; ui.refresh(); } }, 'Back')), ['Battle royale', 'Harbor'].map((g) => [h('h2', g), h('div.tiles', Object.entries(MODES).filter(([, x]) => x.group === g).map(tile))]));
   }
   const foes = Object.keys(SALVAGERS);
   const extra = settings.mode === 'casual' || settings.mode === 'rankedDuel' ? h('label.choice', h('span', 'Opponent'), h('select', { id: 'foe', onchange: (e) => set('foe', e.target.value) }, h('option', { value: 'any', selected: settings.foe === 'any' }, 'Surprise me'), foes.map((w) => h('option', { value: w, selected: settings.foe === w }, `${SALVAGERS[w]}, ${PEOPLE[w].style.toLowerCase()}`))))
+    : settings.mode === 'custom' ? h('button.modecard.teams', { id: 'teams', onclick: () => ui.go('teams') }, icon('pencil'), h('b', 'Edit teams'), h('span', sizeOf(settings.duel)))
     : settings.mode === 'explore' ? h('label.choice', h('span', 'Start at'), h('select', { id: 'start', onchange: (e) => set('start', e.target.value) }, Object.entries(testGrounds.starts).map(([id, s]) => h('option', { value: id, selected: settings.start === id }, s.name)))) : null;
   const size = ['solo', 'duos', 'trios', 'squads'], next = size[team], more = (n) => { set('mode', size[Math.min(3, n)]); };
   const tags = [h('div.tagline', bannerOf(itemOf(profile.equipped.banner), profile.progress.level), h('div', h('b', profile.name), h('small', lobby.finding ? 'Ready' : 'Not ready')))];
@@ -136,8 +140,8 @@ function playPage(ui) {
   return h('div.page.home', h('div.tags', tags),
     h('div.side', newsCard(ui)),
     h('div.launch', lobby.finding ? h('div.finding', h('b', 'Filling the island'), h('span', { id: 'found', role: 'status' }, `${lobby.finding.n} of 100`), h('small', 'You and 99 bots'), h('button.btn', { id: 'cancel', onclick: () => lobby.cancel() }, 'Cancel'))
-      : [h('h1', settings.mode === 'ranked' ? 'Battle royale ranked' : m.group), h('p.skill', ranked ? `${rank.name} ${rank.within}/${rank.size}. ` : '', `Bots: ${skill}`), extra,
-        h('button.modecard', { id: 'mode', title: m.text, onclick: () => { choosing = true; ui.refresh(); lobby.body.querySelector('.mode.on')?.focus(); } }, icon('sliders'), h('b', m.name)),
+      : [h('h1', settings.mode === 'ranked' ? 'Battle royale ranked' : m.group), h('p.skill', ranked ? `${rank.name} ${rank.within}/${rank.size}. ` : '', settings.mode === 'custom' ? 'Bots: as you set them' : `Bots: ${skill}`), extra,
+        h('button.modecard', { id: 'mode', title: m.text, onclick: () => { choosing = true; ui.refresh(); lobby.body.querySelector('.mode.on')?.focus(); } }, icon(settings.mode), h('b', m.name)),
         rules ? h('button.switch', { id: 'no-build', role: 'switch', 'data-action': 'no-build', 'aria-checked': String(settings.noBuild), title: 'Turn building off for everyone, in any battle royale mode', onclick: () => set('noBuild', !settings.noBuild) }, h('b', 'No build'), h('i')) : null,
         h('button.playbtn', { id: 'play', 'data-first': true, onclick: () => lobby.find() }, 'Play')]),
     h('button.lvl', { 'aria-label': `Level ${p.level}. Open career`, style: { '--k': `${(p.xp / needed(p.level)) * 360}deg` }, onclick: () => ui.go('career') }, h('span', h('small', 'LVL'), h('b', String(p.level)))),

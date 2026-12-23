@@ -18,8 +18,8 @@ export class Vehicles {
   #spawn(kind) {
     const { match: { island: { terrain }, nav, random }, all } = this, rules = config[kind], wide = rules.half[0] + 0.7;
     for (let i = 0; i < 1200; i++) {
-      let x = (random() - 0.5) * 1500, z = (random() - 0.5) * 1500;
-      if (rules.water) { const a = random() * Math.PI * 2; let r = 560; while (r < 860 && terrain.at(Math.sin(a) * r, Math.cos(a) * r) > -1.3) r += 2; x = Math.sin(a) * (r + 5); z = Math.cos(a) * (r + 5); if (terrain.at(x, z) > -1.2 || z < -690) continue; } else if (terrain.road(x, z) < 0.3 || terrain.slope(x, z) > 0.25 || ![[0, 0], [2, 0], [-2, 0], [0, 2.5], [0, -2.5]].every(([a, b]) => nav.open(x + a, z + b))) continue;
+      let x = (random() - 0.5) * 1950, z = (random() - 0.5) * 1950;
+      if (rules.water) { const a = random() * Math.PI * 2; let r = 640; while (r < 1120 && terrain.at(Math.sin(a) * r, Math.cos(a) * r) > -1.3) r += 2; x = Math.sin(a) * (r + 5); z = Math.cos(a) * (r + 5); if (terrain.at(x, z) > -1.2 || z < -900) continue; } else if (terrain.road(x, z) < 0.3 || terrain.slope(x, z) > 0.25 || ![[0, 0], [2, 0], [-2, 0], [0, 2.5], [0, -2.5]].every(([a, b]) => nav.open(x + a, z + b))) continue;
       if (all.some((v) => Math.hypot(v.x - x, v.z - z) < 40)) continue;
       if (!this.#clear(x, z, rules.half[2] + 0.6)) continue;
       // Face a way that has room to pull off.
