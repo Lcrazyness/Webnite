@@ -79,9 +79,16 @@ test('P toggles first-person view without interrupting the match', async ({ page
   await page.keyboard.press('KeyP');
   await expect.poll(() => page.evaluate(() => window.webnite.mode.follow.firstPerson)).toBe(true);
   expect(await page.evaluate(() => {
-    const { mode } = window.webnite, actor = mode.you, arms = actor.salvager.firstPersonMeshes;
-    return arms.length > 0 && arms.every((mesh) => mesh.visible && mesh.isSkinnedMesh && mesh.geometry.index?.count > 0)
-      && actor.salvager.bodyMeshes.every((mesh) => !mesh.visible)
+    const { mode } = window.webnite, actor = mode.you, model = actor.viewSalvager;
+    return actor.viewmodelRoot.parent === mode.follow.camera
+      && actor.viewmodelRoot.visible
+      && Math.abs(actor.viewmodelRoot.position.x) < 0.001
+      && actor.viewmodelRoot.position.y < 0
+      && actor.viewmodelRoot.position.z < 0
+      && model.bodyMeshes.length > 0
+      && model.bodyMeshes.every((mesh) => mesh.visible && mesh.isSkinnedMesh)
+      && !actor.salvager.model.visible
+      && actor.viewHeld.group.parent === model.model
       && actor.gun.parent === actor.salvager.model;
   })).toBe(true);
   await page.waitForTimeout(700);
@@ -90,8 +97,9 @@ test('P toggles first-person view without interrupting the match', async ({ page
   await expect.poll(() => page.evaluate(() => window.webnite.mode.follow.firstPerson)).toBe(false);
   expect(await page.evaluate(() => {
     const actor = window.webnite.mode.you;
-    return actor.salvager.firstPersonMeshes.every((mesh) => !mesh.visible)
+    return !actor.viewmodelRoot.visible
       && actor.salvager.bodyMeshes.every((mesh) => mesh.visible)
+      && actor.salvager.model.visible
       && actor.gun.parent === actor.salvager.model;
   })).toBe(true);
   expect(problems).toEqual([]);

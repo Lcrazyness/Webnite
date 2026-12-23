@@ -58,6 +58,7 @@ export class HarborMode {
     const foePlayer = sim.add('foe', yard.spawns[1], () => null);
     sim.arm(player); sim.arm(foePlayer);
     const kit = kitOf(store.profile.equipped), you = this.you = new Actor(player, kit.who, 0, kit), foe = this.foe = new Actor(foePlayer, this.#others()[0], 9);
+    you.mountViewmodel(follow.camera);
     this.walkers = level.patrols.map((route, i) => {
       const think = createPatrol(route, createRandom(101 + i)), [x, z] = route.points[0];
       const walker = sim.add(`walker${i}`, { position: [x, 0, z], yaw: Math.PI }, () => think(walker, STEP, player.position));
