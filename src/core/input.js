@@ -1,5 +1,6 @@
 // Keyboard, mouse and controller, turned into player commands and one-off actions.
 import { emptyCommand } from '../../shared/rules/player.js';
+import { device } from './device.js';
 import { ACTIONS, keyOf, settings } from './settings.js';
 
 /** Held for as long as the key is down. Everything else happens once per press. */
@@ -14,6 +15,8 @@ export class Input {
     Object.assign(this, { surface, onAction, held: new Set(), taps: new Set(), toggles: { crouch: false, aim: false, sprint: false }, active: false, frozen: false, dragging: false, locked: false, padBefore: new Set(), padSprint: false, usingPad: false });
     this.command = emptyCommand();
     this.command.use = false;
+    /** The on-screen stick: x right, z forward, each -1 to 1. */
+    this.stick = { x: 0, z: 0, sprint: false };
     this.lookX = this.lookY = this.lockedAt = 0;
     this.rebind();
     addEventListener('keydown', (e) => this.#key(e, true));
@@ -50,6 +53,7 @@ export class Input {
 
   /** Ask for the mouse. Safe to call where the browser says no. */
   capture() {
+    if (device.touch) return;
     try {
       const asked = this.surface.requestPointerLock?.({ unadjustedMovement: true });
       asked?.catch?.(() => this.surface.requestPointerLock?.()?.catch?.(() => {}));
@@ -58,6 +62,7 @@ export class Input {
 
   release() {
     this.held.clear(); this.taps.clear();
+    Object.assign(this.stick, { x: 0, z: 0, sprint: false });
     this.dragging = this.padSprint = false;
     this.toggles.crouch = this.toggles.aim = this.toggles.sprint = false;
   }
@@ -75,6 +80,11 @@ export class Input {
     this.held.delete('fire'); this.held.delete('aim');
     if (on) { if (this.locked) document.exitPointerLock(); } else this.capture();
   }
+
+  /** For on-screen buttons. */
+  press(action) { if (this.active && !this.frozen) { this.held.add(action); this.taps.add(action); } }
+  lift(action) { this.held.delete(action); }
+  addLook(x, y) { if (this.active && !this.frozen) { this.lookX += x; this.lookY += y; this.usingPad = false; } }
 
   #start(action) { if (HOLD.has(action)) this.#press(action); else this.onAction(action); }
 
@@ -132,6 +142,8 @@ export class Input {
     if (this.active) {
       c.moveX = (on('right') ? 1 : 0) - (on('left') ? 1 : 0);
       c.moveZ = (on('forward') ? 1 : 0) - (on('back') ? 1 : 0);
+      const { stick } = this;
+      if (stick.x || stick.z) { c.moveX = stick.x; c.moveZ = stick.z; }
       const pad = this.#pad();
       if (pad) {
         const [x, y] = pad.axes, l = Math.hypot(x, y);
@@ -141,13 +153,13 @@ export class Input {
     }
     if (settings.toggleSprint && !c.moveX && !c.moveZ) this.toggles.sprint = false;
     c.jump = on('jump');
-    c.sprint = (settings.toggleSprint ? this.toggles.sprint : on('sprint')) || this.padSprint;
+    c.sprint = (settings.toggleSprint ? this.toggles.sprint : on('sprint')) || this.padSprint || this.stick.sprint;
     c.grapple = on('grapple');
     c.fire = on('fire');
     c.reload = on('reload');
     c.use = on('use');
-    c.crouch = settings.toggleCrouch ? this.toggles.crouch : on('crouch');
-    c.aim = settings.toggleAim ? this.toggles.aim : on('aim');
+    c.crouch = settings.toggleCrouch && !device.touch ? this.toggles.crouch : on('crouch');
+    c.aim = settings.toggleAim && !device.touch ? this.toggles.aim : on('aim');
     if (settings.toggleCrouch && (c.jump || c.sprint) && !this.taps.has('crouch')) this.toggles.crouch = c.crouch = false;
     c.yaw = yaw; c.pitch = pitch;
     this.taps.clear();

@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.7.0 (2026-12-23): Phones and tablets
+
+### Added
+- Touch controls: a stick for moving that sprints when pushed far, dragging to look, and buttons for shooting, aiming, jumping, crouching, reloading, building, editing, the inventory, emotes and pings. Item slots, materials, the minimap and prompts can be tapped.
+- A Touch tab in Settings: look speed, button size, aim help and automatic fire.
+- Graphics detail and automatic resolution in Settings. Phones start with lighter graphics.
+- The match pauses while a phone is held upright, and asks for it to be turned.
+
+### Changed
+- Menus and the match display fit small screens.
+- On phones the game asks for the full screen and keeps the screen awake during a match, where the browser allows it.
+
+### Fixed
+- Leaving the airship no longer opens the glider in the same press, so you can skydive first.
+
 ## 0.6.0 (2026-12-23): Bigger island, new models, longer matches
 
 ### Added

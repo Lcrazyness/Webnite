@@ -142,7 +142,11 @@ function clouds() {
   return mesh;
 }
 
+/** Map.groupBy, which iPhones only have since iOS 17.4. */
+function groupBy(list, key) { const out = new Map(); for (const x of list) { const k = key(x); if (out.has(k)) out.get(k).push(x); else out.set(k, [x]); } return out; }
+
 export class IslandView {
+  near = 1;
   constructor(island) {
     this.island = island;
     this.group = new THREE.Group();
@@ -157,7 +161,7 @@ export class IslandView {
     this.sway = { value: 0 };
     this.slots = [];
     // Split by shape and by region, so whatever is behind you or lost in the haze costs nothing.
-    const by = Map.groupBy(island.parts.map((p, i) => [p, i]), ([p]) => `${p.shape}${p.shape === 'sedan' ? p.color : ''} ${Math.floor((p.at[0] + HALF) / REGION)} ${Math.floor((p.at[2] + HALF) / REGION)}`), units = new Map();
+    const by = groupBy(island.parts.map((p, i) => [p, i]), ([p]) => `${p.shape}${p.shape === 'sedan' ? p.color : ''} ${Math.floor((p.at[0] + HALF) / REGION)} ${Math.floor((p.at[2] + HALF) / REGION)}`), units = new Map();
     this.meshes = [...by].map(([key, list]) => {
       const [shape] = key.split(' '), painted = shape.startsWith('sedan'); if (!units.has(shape)) units.set(shape, unit(shape));
       const soft = shape === 'blob' || shape === 'cone', g = new THREE.BufferGeometry(), what = new Float32Array(list.length), base = units.get(shape);
@@ -179,6 +183,9 @@ export class IslandView {
     this.group.add(this.clouds = clouds());
   }
 
+  /** 0 low, 1 medium, 2 high: how much grass there is, and how far away things are still drawn. */
+  detail(level, near) { this.near = near; this.meadow.on = level > 0; this.meadow.thick = level === 1 ? 0.5 : 1; this.meadow.last = null; }
+
   /** Put everything back for a new match. */
   reset() { this.shaking = []; for (const [mesh, n, m] of this.slots) mesh.setMatrixAt(n, m); for (const mesh of this.meshes) mesh.instanceMatrix.needsUpdate = true; }
 
@@ -193,7 +200,7 @@ export class IslandView {
 
   /** @param {{x: number, z: number}} eye */
   update(dt, eye) {
-    if (eye) for (const mesh of this.meshes) { const s = mesh.boundingSphere; mesh.visible = Math.hypot(s.center.x - eye.x, s.center.z - eye.z) - s.radius < 540; }
+    if (eye) for (const mesh of this.meshes) { const s = mesh.boundingSphere; mesh.visible = Math.hypot(s.center.x - eye.x, s.center.z - eye.z) - s.radius < 540 * this.near; }
     if (eye) this.meadow.update(dt, eye);
     this.clouds.visible = true; this.clouds.rotation.y += dt * 0.0025;
     const m = new THREE.Matrix4(), t = new THREE.Matrix4();

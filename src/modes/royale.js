@@ -10,6 +10,7 @@ import { botSkill, tierOf } from '../../shared/rules/progress.js';
 import { angleTo } from '../../shared/sim/math.js';
 import { RAPIER } from '../../shared/world/physics.js';
 import { engine, listenFrom, play } from '../core/audio.js';
+import { device } from '../core/device.js';
 import { settings } from '../core/settings.js';
 import { store } from '../core/store.js';
 import { Actor } from '../game/actor.js';
@@ -81,6 +82,7 @@ export class RoyaleMode {
     const { app: { input }, follow, player, match } = this, c = input.sample(follow.yaw, follow.pitch);
     c.grapple = false; c.aimAt = null; c.shootAt = this.shootAt ?? null;
     if (this.panel || input.frozen) c.fire = c.aim = c.use = c.reload = false;
+    if (this.inSights && device.touch && settings.autoFire && !this.build && !this.edit && !c.fire) c.fire = player.weapon.spec.auto || match.sim.ticks % 8 < 4;
     if (player.emote && (c.moveX || c.moveZ || c.fire || c.jump || c.aim || player.state !== 'ground')) player.emote = null;
     if (this.edit) { this.#editClick(c.fire); c.fire = c.aim = c.reload = false; } else if (this.build && !player.aboard && match.canAct(player)) {
       c.reload = c.aim = false;
@@ -89,6 +91,28 @@ export class RoyaleMode {
     }
     player.building = !!(this.build || this.edit);
     return c;
+  }
+
+  /** What the on-screen buttons should offer. */
+  get touchState() {
+    const { player, match, panel, app: { input } } = this;
+    return { on: !panel && !input.frozen && !this.watching && !this.done && !player.out, kind: 'royale', build: this.build, edit: !!this.edit, canBuild: match.mode.build && match.canAct(player), sky: player.aboard || player.state === 'dive' || player.state === 'glide', riding: !!player.vehicle, gun: !!player.weapon.spec };
+  }
+
+  /** For fingers: is an opponent in the crosshair, or close enough to it to slow the view down? */
+  #sights() {
+    this.inSights = this.onTarget = false;
+    const { player, match, shootAt, follow: { camera: { position: o }, forward: f } } = this;
+    if (!device.touch || !shootAt || !player.weapon.spec || !match.canAct(player)) return;
+    const seen = Math.hypot(shootAt.x - o.x, shootAt.y - o.y, shootAt.z - o.z);
+    for (const p of match.pace.full) {
+      if (p.out || p.aboard || p.team === player.team) continue;
+      const { x, y, z } = p.position, dx = x - o.x, dy = y + 1 - o.y, dz = z - o.z, d = Math.hypot(dx, dy, dz);
+      if (d > 90 || seen < d - 1.5) continue;
+      const along = dx * f.x + dy * f.y + dz * f.z, off = Math.sqrt(Math.max(0, d * d - along * along));
+      if (along > 0 && off < 1.1 + d * 0.012) this.onTarget = true;
+      if (Math.hypot(shootAt.x - x, shootAt.z - z) < 0.6 && shootAt.y > y - 0.1 && shootAt.y < y + 2.1) this.inSights = true;
+    }
   }
 
   onAction(action) {
@@ -254,6 +278,7 @@ export class RoyaleMode {
     const { app: { input, stage }, match, follow, player, you, hud } = this;
     if (!match) return;
     const scoped = !!player.weapon.spec?.scope, look = input.takeLook(dt, player.aiming, scoped), moving = paused ? 0 : dt;
+    if (this.onTarget && settings.aimHelp) { look.x *= 0.55; look.y *= 0.55; }
     if (!paused) follow.turn(look.x, look.y);
     this.#cast();
     for (const a of this.actors.values()) a.draw(moving || 1e-4, alpha);
@@ -271,6 +296,7 @@ export class RoyaleMode {
       follow.pivot = null;
     } else { solid = follow.update(dt, feet, subject, settings); (actor ?? you).salvager.setFade(solid * (scoped && follow.aim > 0.75 && !this.watching ? 0 : 1)); }
     this.shootAt = player.out || player.aboard ? null : follow.shotPoint(you.drawn, player);
+    this.#sights();
 
     // Building and editing previews.
     this.plan = this.build && match.canAct(player) ? match.building.plan(player, this.build, { yaw: follow.yaw, pitch: follow.pitch, turn: this.turn }) : null;

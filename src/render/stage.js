@@ -30,7 +30,7 @@ export class Stage {
     this.sun.shadow.bias = -0.0004;
     Object.assign(this.sun.shadow.camera, { left: -18, right: 18, top: 18, bottom: -18, near: 1, far: 70 });
     this.scene.add(this.sun, this.sun.target);
-    this.scale = 1;
+    this.scale = 1; this.far = 1; this.drawn = 0;
     this.look('harbor');
   }
 
@@ -40,13 +40,17 @@ export class Stage {
     this.lookName = name;
     const l = this.now = LOOKS[name], u = this.sky.material.uniforms, cam = this.sun.shadow.camera, half = l.shadow / 2;
     u.soft.value = name === 'harbor' ? 0 : 1; u.low.value.set(l.haze); u.mid.value.set(l.mid); u.high.value.set(l.high);
-    this.scene.fog.color.set(l.haze); this.scene.fog.near = l.near; this.scene.fog.far = l.far;
+    this.scene.fog.color.set(l.haze); this.scene.fog.near = l.near * this.#far(); this.scene.fog.far = l.far * this.#far();
     this.fill.color.set(l.sky); this.fill.groundColor.set(l.ground); this.fill.intensity = l.fill;
     this.sun.color.set(l.sun); this.sun.intensity = l.power;
     Object.assign(cam, { left: -half, right: half, top: half, bottom: -half, far: 40 + l.shadow }); cam.updateProjectionMatrix();
     this.sun.shadow.normalBias = 0.035 * (l.shadow / SHADOW);
     this.under = null; this.dive(false);
   }
+
+  #far() { return this.lookName === 'island' ? this.far : 1; }
+  /** Bring the haze closer, 0 to 1, so there is less to draw. */
+  distance(k) { if (this.far === k) return; this.far = k; const name = this.lookName; this.lookName = null; this.look(name); }
 
   /** 0 off, 1 low, 2 high. */
   shadows(level) {
@@ -64,8 +68,9 @@ export class Stage {
 
   resize(camera) {
     const ratio = Math.min(devicePixelRatio, 1.5) * this.scale;
-    if (this.renderer.getPixelRatio() !== ratio) this.renderer.setPixelRatio(ratio);
-    this.renderer.setSize(innerWidth, innerHeight, false);
+    const key = `${ratio} ${innerWidth} ${innerHeight}`;
+    // Changing the size empties the canvas, so only do it when needed, and draw at once afterwards.
+    if (this.sized !== key) { this.sized = key; this.fresh = true; if (this.renderer.getPixelRatio() !== ratio) this.renderer.setPixelRatio(ratio); this.renderer.setSize(innerWidth, innerHeight, false); }
     camera.aspect = innerWidth / innerHeight;
     camera.updateProjectionMatrix();
   }
@@ -78,8 +83,8 @@ export class Stage {
     const tint = under ? DEEP : this.now.haze;
     this.scene.background = under ? new THREE.Color(tint) : null;
     this.scene.fog.color.set(tint);
-    this.scene.fog.near = under ? 2 : this.now.near;
-    this.scene.fog.far = under ? 30 : this.now.far;
+    this.scene.fog.near = under ? 2 : this.now.near * this.#far();
+    this.scene.fog.far = under ? 30 : this.now.far * this.#far();
   }
 
   /**
@@ -96,9 +101,10 @@ export class Stage {
   }
 
   render(camera) {
-    if (this.#behind()) return;
+    if (this.#behind() && !this.fresh) return;
+    this.fresh = false;
     this.sky.position.copy(camera.position); 
-    this.renderer.render(this.scene, camera);
+    this.renderer.render(this.scene, camera); this.drawn++;
     const gl = this.renderer.getContext(), sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0); if (sync) this.queue.push(sync); gl.flush();
   }
 }

@@ -15,6 +15,7 @@ import { careerPage } from './pages/career.js';
 import { lockerPage } from './pages/locker.js';
 import { passPage } from './pages/pass.js';
 import { questsPage } from './pages/quests.js';
+import { fillScreen } from '../core/device.js';
 import { settingsPage } from './pages/settings.js';
 import { shopPage } from './pages/shop.js';
 
@@ -32,7 +33,7 @@ export const MODES = {
 const TABS = { play: 'Play', shop: 'Shop', locker: 'Locker', pass: 'Passes', quests: 'Quests', career: 'Career', settings: 'Settings' };
 const PAGES = { play: playPage, locker: lockerPage, shop: shopPage, pass: passPage, quests: questsPage, career: careerPage, settings: settingsPage };
 const NEWS = [
-  { title: 'A bigger island', text: 'Ten new places, new buggies and haulers, and a No build switch for every mode.', go: null, art: ['#2B63D9', '#51B7FF', '#FFE58A'] },
+  { title: 'Now on your phone', text: 'Play every mode with touch controls. Button size and look speed are in Settings.', go: null, art: ['#2B63D9', '#51B7FF', '#FFE58A'] },
   { title: 'Season 1: High Tide', text: '25 tiers of outfits, gliders and emotes, with a free track.', go: 'pass', art: ['#1C0B3F', '#6A2BC2', '#E08AFF'] },
   { title: 'Fresh stock every day', text: 'Spend the Cogs you earn. No real money anywhere.', go: 'shop', art: ['#5A1B3C', '#E8653A', '#FFD27A'] },
 ];
@@ -89,6 +90,7 @@ export class Lobby {
 
   /** Fill the island, then load. Cancel works until the count is done. */
   find() {
+    fillScreen();
     const royaleMode = !!royale.modes[settings.mode];
     if (!royaleMode) return this.app.launch(this.options());
     this.finding = { n: 1 }; this.draw(); play('play', { bus: 'interface' });
@@ -129,7 +131,7 @@ function playPage(ui) {
   const size = ['solo', 'duos', 'trios', 'squads'], next = size[team], more = (n) => { set('mode', size[Math.min(3, n)]); };
   const tags = [h('div.tagline', bannerOf(itemOf(profile.equipped.banner), profile.progress.level), h('div', h('b', profile.name), h('small', lobby.finding ? 'Ready' : 'Not ready')))];
   for (let i = 1; i < 4; i++) tags.push(i < team ? h('div.tagline.bot', h('div', h('b', 'Bot teammate'), h('small', 'Ready'))) : lobby.finding || !next ? null : h('button.plus', { 'data-slot': i, 'aria-label': `Add a bot teammate. Switches to ${MODES[size[team]].name}`, title: 'Add a bot teammate', onclick: () => more(team) }, icon('plus')));
-  ui.scene.onFrame = () => { if (lobby.page !== 'play' || lobby.root.hidden) return; tags.forEach((el, i) => { if (!el) return; const [x, y] = ui.scene.screen(i, el.classList.contains('plus') ? 1.15 : 2.02), top = lobby.body.offsetTop; el.style.transform = `translate(${Math.round(x)}px,${Math.round(y - top)}px) translate(-50%,-100%)`; }); };
+  ui.scene.onFrame = () => { if (lobby.page !== 'play' || lobby.root.hidden) return; const panel = lobby.body.querySelector('.launch'); tags.forEach((el, i) => { if (!el) return; const [x, y] = ui.scene.screen(i, el.classList.contains('plus') ? 1.15 : 2.02), top = lobby.body.offsetTop; el.style.transform = `translate(${Math.round(x)}px,${Math.round(y - top)}px) translate(-50%,-100%)`; if (el.classList.contains('plus')) el.style.visibility = x < (panel?.offsetLeft ?? 0) + (panel?.offsetWidth ?? 0) + 24 ? 'hidden' : ''; }); };
   const p = profile.progress;
   return h('div.page.home', h('div.tags', tags),
     h('div.side', newsCard(ui)),

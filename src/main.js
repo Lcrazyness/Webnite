@@ -5,6 +5,7 @@ import { createIsland } from '../shared/world/island/island.js';
 import { itemOf } from '../shared/rules/profile.js';
 import { initPhysics } from '../shared/world/physics.js';
 import { music, play } from './core/audio.js';
+import { device, fillScreen, stayAwake, upright } from './core/device.js';
 import { Input } from './core/input.js';
 import { Loop } from './core/loop.js';
 import { settings } from './core/settings.js';
@@ -23,6 +24,7 @@ import { Lobby, MODES } from './ui/lobby.js';
 import { padMenu } from './ui/navigate.js';
 import { settingsSheet } from './ui/pages/settings.js';
 import { hideSummary } from './ui/summary.js';
+import { TouchControls } from './ui/touch.js';
 
 /** Let the browser paint before the next piece of work. */
 const breathe = () => new Promise((done) => requestAnimationFrame(() => setTimeout(done, 0)));
@@ -31,8 +33,14 @@ class App {
   constructor(stage) {
     this.stage = stage;
     this.input = new Input(stage.renderer.domElement, (a) => this.#action(a));
-    this.paused = false;
-    this.loop = new Loop(STEP, () => this.mode.step(), (dt, alpha) => { this.input.pollPad((b) => this.#pad(b)); this.mode?.draw(dt, alpha, this.loop.paused); });
+    this.touch = new TouchControls({ input: this.input, act: (a) => this.#action(a) });
+    this.paused = false; this.sharp = 1;
+    this.loop = new Loop(STEP, () => this.mode.step(), (dt, alpha) => {
+      this.input.pollPad((b) => this.#pad(b)); this.mode?.draw(dt, alpha, this.loop.paused);
+      this.touch.update(this.playing && !this.paused && !this.held && !this.launching ? this.mode.touchState : { on: false });
+      this.#ease(dt);
+    });
+    device.listeners.add(() => { this.input.release(); if (!device.touch && this.input.active && !this.input.frozen) this.input.capture(); });
   }
 
   async build(progress) {
@@ -49,6 +57,17 @@ class App {
     progress(1);
   }
 
+  /** Where the graphics chip cannot keep up, draw fewer pixels. If that gains nothing, the chip was not the problem: put it back. */
+  #ease(dt) {
+    if (!settings.autoResolution || !this.playing || this.loop.paused || this.launching) { this.watchFrom = null; return; }
+    const { stage } = this, now = performance.now(), w = this.watchFrom ??= { at: now + 5000, drawn: stage.drawn, fps: 0 };
+    if (now < w.at) { w.drawn = stage.drawn; w.from = now; return; }
+    if (now - w.from < 2500) return;
+    const fps = ((stage.drawn - w.drawn) * 1000) / (now - w.from);
+    if (w.fps && fps < w.fps * 1.06) { this.sharp = w.was; this.settled = true; this.changed(); } else if (!this.settled && fps < 40 && this.sharp > 0.55) { w.was = this.sharp; w.fps = fps; this.sharp = Math.max(0.5, this.sharp - 0.15); this.changed(); w.at = now + 700; w.drawn = stage.drawn; return; }
+    Object.assign(w, { drawn: stage.drawn, from: now, fps: 0 });
+  }
+
   #enter(mode, options) {
     if (this.mode && this.mode !== mode) this.mode.leave(); else if (this.mode === mode && mode !== this.lobbyScene) mode.leave();
     const outdoors = mode !== this.harbor;
@@ -63,6 +82,7 @@ class App {
     if (this.launching) return;
     this.launching = true;
     this.options = options;
+    fillScreen(); stayAwake(true);
     this.input.setActive(true); // Asks for the mouse while the click still counts.
     this.lobby.hide(); $('pause').hidden = true;
     music(false);
@@ -75,13 +95,14 @@ class App {
     bar(1); await breathe();
     liftCurtain();
     this.launching = false;
-    this.playing = true;
+    this.playing = true; document.documentElement.classList.add('playing');
     this.resume();
+    this.#held();
   }
 
   toLobby(page = 'play') {
     hideSummary();
-    this.playing = false; this.paused = false;
+    this.playing = false; this.paused = false; stayAwake(false); document.documentElement.classList.remove('playing');
     $('pause').hidden = true;
     this.input.setActive(false);
     this.#enter(this.lobbyScene);
@@ -93,6 +114,12 @@ class App {
   /** Give the mouse back, for a result card. The match can keep running behind it. */
   hold(running = false) { this.loop.paused = !running; this.input.setActive(false); this.held = true; }
   resume() { this.held = false; this.paused = false; this.loop.paused = false; $('pause').hidden = true; this.input.setActive(true); }
+
+  /** A phone held upright has no room to play: the match waits until it is turned. */
+  #held() {
+    if (!device.touch || !this.playing || this.launching) return;
+    if (upright() && !this.paused && !this.held) { if (this.mode.panel) this.mode.open(null); this.pause(); this.turned = this.paused; } else if (!upright() && this.turned) { this.turned = false; if (this.paused) this.resume(); }
+  }
 
   pause() {
     if (!this.playing || this.held || this.launching) return;
@@ -112,11 +139,14 @@ class App {
 
   changed() {
     const { stage } = this;
-    stage.scale = settings.resolution; stage.shadows(settings.shadows);
+    stage.scale = settings.resolution * (settings.autoResolution ? this.sharp : 1); stage.shadows(settings.shadows);
+    const far = [0.62, 0.78, 1][settings.detail] ?? 1; stage.distance(far); this.view?.detail(settings.detail, far);
     document.documentElement.style.setProperty('--hud', settings.hudScale);
     this.resize();
   }
   resize() { for (const c of [this.lobbyScene?.camera, this.harbor?.follow.camera, this.royale?.follow?.camera]) if (c) this.stage.resize(c); }
+
+  turnedOrResized() { this.resize(); this.#held(); }
 
   #action(action) {
     if (action === 'pause') { if (this.paused) this.resume(); else if (this.playing) this.pause(); else if (this.lobby && !document.querySelector('.modal')) this.lobby.act('back'); return; }
@@ -145,7 +175,7 @@ async function start() {
     settleUnfinished();
     const app = new App(stage);
     await app.build(bar);
-    addEventListener('resize', () => app.resize());
+    addEventListener('resize', () => app.turnedOrResized()); screen.orientation?.addEventListener?.('change', () => setTimeout(() => app.turnedOrResized(), 200));
     $('view').addEventListener('webglcontextlost', () => { app.loop.paused = true; app.input.setActive(false); ask({ title: 'The graphics card stopped', text: 'The browser lost its connection to the graphics card. Your progress is saved. Reload to keep playing.', yes: 'Reload', no: null }).then(() => location.reload()); });
     // Let go of the keys when the page is hidden, and stop the match.
     document.addEventListener('visibilitychange', () => { if (document.hidden) app.pause(); });
@@ -155,7 +185,7 @@ async function start() {
     $('boot').remove();
     $('play')?.focus();
     const gl = stage.renderer.getContext(), info = gl.getExtension('WEBGL_debug_renderer_info'), card = info ? String(gl.getParameter(info.UNMASKED_RENDERER_WEBGL)) : '';
-    if (!navigator.webdriver && /swiftshader|llvmpipe|software|basic render/i.test(card)) ask({ title: 'Hardware acceleration is off', text: 'Your browser is drawing without the graphics card, so the game will be very slow. Turn on graphics acceleration in the browser settings, then restart the browser.', yes: 'OK', no: null });
+    if (!navigator.webdriver && /swiftshader|llvmpipe|software|basic render/i.test(card)) ask({ title: 'Hardware acceleration is off', text: 'Your browser is drawing without the graphics chip, so the game will be very slow. Turn on graphics acceleration in the browser settings, then restart the browser.', yes: 'OK', no: null });
   } catch (e) { console.error(e); fail(`The game could not start. ${e.message}`); }
 }
 start();

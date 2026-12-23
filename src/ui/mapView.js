@@ -5,7 +5,7 @@ import { HALF, SIZE } from '../../shared/world/island/terrain.js';
  * @param {CanvasRenderingContext2D} g
  * @param {{w: number, x: number, z: number, meters: number}} view w is the canvas size, meters how much of the world fits across it
  */
-export function drawMap(g, view, { picture, match, player, subject, marker, pings, names = false, time = 0 }) {
+export function drawMap(g, view, { picture, match, player, subject, marker, pings, names = 0, time = 0 }) {
   const { w, x: cx, z: cz, meters } = view, k = w / meters, X = (x) => w / 2 + (cx - x) * k, Y = (z) => w / 2 + (cz - z) * k;
   g.fillStyle = '#1F6A9A'; g.fillRect(0, 0, w, w);
   g.drawImage(picture, X(HALF), Y(HALF), SIZE * k, SIZE * k);
@@ -29,9 +29,9 @@ export function drawMap(g, view, { picture, match, player, subject, marker, ping
   for (const v of match.vehicles.all) if (!v.broken) { g.fillStyle = v.riders.includes(player) ? '#FFE14D' : '#FFFFFF'; g.strokeStyle = 'rgba(8,20,45,.9)'; g.lineWidth = w / 300; const a = w / (names ? 130 : 95); g.fillRect(X(v.x) - a, Y(v.z) - a * 0.6, a * 2, a * 1.2); g.strokeRect(X(v.x) - a, Y(v.z) - a * 0.6, a * 2, a * 1.2); }
   for (const t of match.towers) { g.save(); g.translate(X(t.x), Y(t.z)); g.rotate(Math.PI / 4); g.fillStyle = t.cool > match.time ? '#7C8AA5' : '#7FE0F2'; g.strokeStyle = 'rgba(8,20,45,.9)'; g.lineWidth = w / 200; g.fillRect(-w / 80, -w / 80, w / 40, w / 40); g.strokeRect(-w / 80, -w / 80, w / 40, w / 40); g.restore(); }
   if (names) {
-    g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = `800 ${w / 48}px "Archivo", sans-serif`; g.lineWidth = w / 170; g.lineJoin = 'round';
+    g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = `800 ${w / names}px "Archivo", sans-serif`; g.lineWidth = w / 170; g.lineJoin = 'round';
     g.strokeStyle = 'rgba(8,20,45,.85)'; g.fillStyle = '#FFFFFF';
-    for (const [name, x, y] of labels(g, match.island.places, X, Y, w / 46)) { g.strokeText(name, x, y); g.fillText(name, x, y); }
+    for (const [name, x, y] of labels(g, match.island.places, X, Y, w / names * 1.05)) { g.strokeText(name, x, y); g.fillText(name, x, y); }
   }
   if (marker) pin(g, X(marker.x), Y(marker.z), w / 30, '#FFE14D');
   for (const p of pings) dot(g, X(p.x), Y(p.z), (w / 60) * (1 + 0.25 * Math.sin(time * 8)), p.enemy ? '#FF4B3E' : '#FFE14D');

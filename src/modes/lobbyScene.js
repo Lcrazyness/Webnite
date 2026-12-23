@@ -44,7 +44,7 @@ export class LobbyScene {
       this.root.add(actor.salvager.model);
       return actor;
     });
-    this.camera = new THREE.PerspectiveCamera(32, innerWidth / innerHeight, 0.1, 1100);
+    this.camera = new THREE.PerspectiveCamera(32, innerWidth / innerHeight, 0.1, 1500);
     this.extra = new THREE.Mesh(shapeOf('glider', 'tarp'), gearMaterial()); this.extra.visible = false; this.root.add(this.extra);
     this.trails = new Trails(); this.root.add(this.trails.mesh);
     this.turn = 0; this.time = 0; this.party = 1; this.focus = 0; this.shift = 0;

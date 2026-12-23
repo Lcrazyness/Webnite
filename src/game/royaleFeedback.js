@@ -1,4 +1,5 @@
 // Turns match events into sound, sparks and HUD messages.
+import { device } from '../core/device.js';
 import * as THREE from 'three';
 import items from '../../config/items.json' with { type: 'json' };
 import guns from '../../config/weapons.json' with { type: 'json' };
@@ -57,7 +58,7 @@ export function hearMatch(mode) {
   });
   events.on('playerKnocked', ({ player: p, from: who }) => {
     hud.feed({ by: who, player: p, how: '', word: 'knocked', mine: who === player || team(p) });
-    if (p === player) { hud.announce('Knocked down', 'Crawl to a teammate. They can lift you back up', 'bad'); play('down'); } else if (team(p)) hud.announce(`${p.name} is down`, 'Hold E beside them to lift them up', 'bad'); else if (who === player) { hud.announce('', `Knocked ${p.name}`, 'elim'); play('elim'); }
+    if (p === player) { hud.announce('Knocked down', 'Crawl to a teammate. They can lift you back up', 'bad'); play('down'); } else if (team(p)) hud.announce(`${p.name} is down`, device.touch ? 'Go to them and hold the card that appears' : 'Hold E beside them to lift them up', 'bad'); else if (who === player) { hud.announce('', `Knocked ${p.name}`, 'elim'); play('elim'); }
   });
   // Teammates talk: where they see someone, and when they leave you something.
   events.on('spotted', ({ player: p, at }) => { if (!team(p) || player.out) return; play('ping', { bus: 'interface', volume: 0.7 }); mode.pings = mode.pings.slice(-2); mode.pings.push({ x: at.x, y: at.y + 1, z: at.z, life: 5, enemy: true }); hud.say(`${p.name}: Enemy spotted, ${Math.round(Math.hypot(at.x - player.position.x, at.z - player.position.z))} m`); });
@@ -97,7 +98,7 @@ export function hearMatch(mode) {
   mine('vehicleLeft', () => engine(null));
   mine('cardTaken', ({ of }) => { play('pickup'); hud.announce(`${of.name}'s card`, 'Take it to a reboot tower. They are marked on the map', 'supply'); });
   events.on('relaunched', ({ player: p, by }) => { if (!team(p)) return; play('victory', { volume: 0.5 }); hud.announce(`${p.name} is back`, by === player ? '' : `Rebooted by ${by.name}`, 'supply'); if (p === player) mode.back(); });
-  events.on('shipLeft', () => { play('horn'); hud.announce('The airship is on its way', 'Press jump over a place you like', ''); });
+  events.on('shipLeft', () => { play('horn'); hud.announce('The airship is on its way', device.touch ? 'Tap jump over a place you like' : 'Press jump over a place you like', ''); });
   mine('jumped', () => play('glider'));
   events.on('stormMoving', ({ phase, seconds }) => { play('warn', { bus: 'interface' }); hud.announce('The storm is closing in', `Phase ${phase}. ${seconds} seconds until it stops`, 'storm'); });
   events.on('stormWaiting', ({ seconds }) => { if (seconds) hud.announce('Storm circle set', `It moves again in ${seconds} seconds`, 'storm'); });

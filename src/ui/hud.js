@@ -1,4 +1,5 @@
 // In-match readouts and the F3 debug panel.
+import { device } from '../core/device.js';
 import combat from '../../config/combat.json' with { type: 'json' };
 import movement from '../../config/movement.json' with { type: 'json' };
 import { angleTo } from '../../shared/sim/math.js';
@@ -77,7 +78,7 @@ export class Hud {
     }
     $('cross').classList.toggle('blocked', view.blocked);
     $('dot').className = grapple.ready && view.aimAt && grapple.sight(player, view.aimAt).catches ? 'holds' : '';
-    $('grapple-state').textContent = grapple.phase === 'hold' ? 'Space to leap' : grapple.phase === 'fly' ? 'Fired' : grapple.ready ? 'Grapple ready' : `Ready in ${grapple.cooldown.toFixed(1)} s`;
+    $('grapple-state').textContent = grapple.phase === 'hold' ? (device.touch ? 'Jump to leap' : 'Space to leap') : grapple.phase === 'fly' ? 'Fired' : grapple.ready ? 'Grapple ready' : `Ready in ${grapple.cooldown.toFixed(1)} s`;
     $('grapple-bar').style.transform = `scaleX(${1 - grapple.waiting})`;
     const air = swimming.breath / BREATH;
     $('breath').hidden = air > 0.995;
