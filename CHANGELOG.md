@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased: Adjustable render distance
+
+### Added
+- Five render-distance levels in Video settings, from Very low to Epic. Level 5 is the default. The setting scales island scenery and player models; simulation and distant-player hit testing continue independently of what is drawn.
+
 ## 0.9.0 (2026-12-23): More island, sharper bots, your own duel teams
 
 ### Added

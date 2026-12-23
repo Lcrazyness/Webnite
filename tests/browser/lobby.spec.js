@@ -52,8 +52,11 @@ test('matchmaking can be cancelled, by button and by Escape', async ({ page }) =
 
 test('a key can be changed, and settings survive a reload', async ({ page }) => {
   await lobby(page);
+  expect(await page.evaluate(() => window.webnite.settings.renderDistance)).toBe(5);
   await page.locator('[data-tab="settings"]').click();
   await page.getByRole('button', { name: 'Video' }).click();
+  await expect(page.locator('#set-renderDistance')).toHaveValue('5');
+  await page.locator('#set-renderDistance').fill('3');
   await page.locator('#set-fieldOfView').fill('95');
   await page.getByRole('button', { name: 'Controls' }).click();
   await page.locator('[data-action="map"]').click();
@@ -62,9 +65,12 @@ test('a key can be changed, and settings survive a reload', async ({ page }) => 
   await page.reload();
   await expect(page.locator('#play')).toBeVisible({ timeout: 60000 });
   await page.locator('[data-tab="settings"]').click();
+  await page.getByRole('button', { name: 'Video' }).click();
+  await expect(page.locator('#set-renderDistance')).toHaveValue('3');
   await page.getByRole('button', { name: 'Controls' }).click();
   await expect(page.locator('[data-action="map"]')).toHaveText('N');
   expect(await page.evaluate(() => window.webnite.settings.fieldOfView)).toBe(95);
+  expect(await page.evaluate(() => window.webnite.settings.renderDistance)).toBe(3);
 });
 
 test('arrow keys and a controller both move around the lobby', async ({ page }) => {

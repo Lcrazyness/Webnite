@@ -43,3 +43,28 @@ test('high detail mode and culling switch during a match', async ({ page }) => {
   await page.waitForTimeout(2000);
   expect(problems).toEqual([]);
 });
+
+
+test('render distance limits visuals without pausing player simulation', async ({ page }) => {
+  const problems = watch(page);
+  await lobby(page, { settings: { renderDistance: 1, detail: 2 } });
+  await playMode(page, 'solo');
+  const before = await page.evaluate(() => ({
+    ticks: window.webnite.match.sim.ticks,
+    players: window.webnite.match.players.length,
+    bots: window.webnite.match.players.filter((p) => p.brain).length,
+    sceneryScale: window.webnite.mode.view.near,
+  }));
+  await page.waitForTimeout(1800);
+  const after = await page.evaluate(() => ({
+    ticks: window.webnite.match.sim.ticks,
+    players: window.webnite.match.players.length,
+    bots: window.webnite.match.players.filter((p) => p.brain).length,
+    sceneryScale: window.webnite.mode.view.near,
+  }));
+  expect(before.sceneryScale).toBeCloseTo(0.35, 5);
+  expect(after.ticks).toBeGreaterThan(before.ticks);
+  expect(after.players).toBe(before.players);
+  expect(after.bots).toBe(before.bots);
+  expect(problems).toEqual([]);
+});

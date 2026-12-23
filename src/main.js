@@ -8,7 +8,7 @@ import { music, play } from './core/audio.js';
 import { device, fillScreen, stayAwake, upright } from './core/device.js';
 import { Input } from './core/input.js';
 import { Loop } from './core/loop.js';
-import { settings } from './core/settings.js';
+import { RENDER_DISTANCE_SCALE, settings } from './core/settings.js';
 import { store } from './core/store.js';
 import { HarborMode, settleUnfinished } from './modes/harbor.js';
 import { LobbyScene } from './modes/lobbyScene.js';
@@ -141,7 +141,8 @@ class App {
   changed() {
     const { stage } = this, low = settings.lowDetail, high = settings.highDetail && !low;
     stage.scale = settings.resolution * (settings.autoResolution ? this.sharp : 1); stage.most = low ? 1 : high ? 2 : 1.5; stage.shadows(low ? 0 : high ? 3 : settings.shadows); stage.real(high);
-    const far = low ? 0.5 : high ? 1 : [0.62, 0.78, 1][settings.detail] ?? 1; stage.distance(far);
+    const distance = RENDER_DISTANCE_SCALE[settings.renderDistance] ?? 1;
+    const far = (low ? 0.5 : high ? 1 : ([0.62, 0.78, 1][settings.detail] ?? 1)) * distance; stage.distance(far);
     if (this.view) { this.view.simplify(low, high); this.view.culling = settings.culling; this.view.detail(low ? 0 : high ? 2 : settings.detail, far); }
     setLite(low, high); setInk(!(low || high) || this.mode === this.lobbyScene);
     document.documentElement.style.setProperty('--hud', settings.hudScale);

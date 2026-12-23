@@ -11,7 +11,7 @@ import { angleTo } from '../../shared/sim/math.js';
 import { RAPIER } from '../../shared/world/physics.js';
 import { engine, listenFrom, play } from '../core/audio.js';
 import { device } from '../core/device.js';
-import { settings } from '../core/settings.js';
+import { RENDER_DISTANCE_SCALE, settings } from '../core/settings.js';
 import { store } from '../core/store.js';
 import { Actor } from '../game/actor.js';
 import { FollowCamera } from '../game/camera.js';
@@ -277,7 +277,7 @@ export class RoyaleMode {
   draw(dt, alpha, paused) {
     const { app: { input, stage }, match, follow, player, you, hud } = this;
     if (!match) return;
-    const scoped = !!player.weapon.spec?.scope, look = input.takeLook(dt, player.aiming, scoped), moving = paused ? 0 : dt;
+    const scoped = !!player.weapon.spec?.scope, look = input.takeLook(dt, player.aiming, scoped), moving = paused ? 0 : dt, playerDistance = 420 * (RENDER_DISTANCE_SCALE[settings.renderDistance] ?? 1);
     if (this.onTarget && settings.aimHelp) { look.x *= 0.55; look.y *= 0.55; }
     if (!paused) follow.turn(look.x, look.y);
     this.#cast();
@@ -295,6 +295,7 @@ export class RoyaleMode {
       if (Math.abs(camera.fov - 75) > 0.01) { camera.fov = 75; camera.updateProjectionMatrix(); }
       follow.pivot = null;
     } else { solid = follow.update(dt, feet, subject, settings); (actor ?? you).salvager.setFade(solid * (scoped && follow.aim > 0.75 && !this.watching ? 0 : 1)); }
+    for (const a of this.actors.values()) a.salvager.model.visible = Math.hypot(a.drawn.x - follow.camera.position.x, a.drawn.z - follow.camera.position.z) <= playerDistance;
     this.shootAt = player.out || player.aboard ? null : follow.shotPoint(you.drawn, player);
     this.#sights();
 
@@ -310,7 +311,7 @@ export class RoyaleMode {
 
     this.#air(moving);
     this.view.update(moving, follow.camera.position);
-    this.field.update(moving, { match, alpha: paused ? 1 : alpha, eye: subject.position, detailed: this.actors.size ? new Map([...this.actors, [player, you]]) : new Map([[player, you]]), camera: follow.camera });
+    this.field.update(moving, { match, alpha: paused ? 1 : alpha, eye: subject.position, detailed: this.actors.size ? new Map([...this.actors, [player, you]]) : new Map([[player, you]]), camera: follow.camera, playerDistance });
     this.water.update(moving, [player, ...this.actors.keys()]);
     this.effects.update(moving, follow.camera);
     this.trails.update(moving);

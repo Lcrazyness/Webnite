@@ -15,11 +15,13 @@ export const KEYS = {
 };
 export const ACTIONS = Object.assign({}, ...Object.values(KEYS));
 
+export const RENDER_DISTANCE_SCALE = [0, 0.35, 0.5, 0.65, 0.82, 1];
+
 const DEFAULTS = {
   start: 'harbor', mode: 'solo', noBuild: false, foe: 'any', duel: freshDuel(), bestSwing: 0, bestDive: 0, fieldOfView: 80, sensitivity: 1, aimSensitivity: 0.7, scopeSensitivity: 0.45, invertLook: false,
   toggleCrouch: false, toggleAim: false, toggleSprint: false, cameraShake: 1, resolution: 1, shadows: handheld ? 1 : 2, showFps: false, hudScale: 1, damageNumbers: true, autoPickup: handheld,
   // Phones start light and may lower their own resolution. Everything can be changed.
-  detail: handheld ? 1 : 2, lowDetail: false, highDetail: false, culling: true, autoResolution: handheld, touchLook: 1, touchSize: 1, aimHelp: true, autoFire: false,
+  detail: handheld ? 1 : 2, lowDetail: false, highDetail: false, culling: true, renderDistance: 5, autoResolution: handheld, touchLook: 1, touchSize: 1, aimHelp: true, autoFire: false,
   master: 0.8, effects: 0.9, music: 0.45, interface: 0.7, keys: {},
 };
 
@@ -29,6 +31,7 @@ function write(key, value) { try { localStorage.setItem(key, JSON.stringify(valu
 function clean(saved) {
   const out = structuredClone(DEFAULTS);
   for (const k in DEFAULTS) if (k !== 'keys' && typeof saved[k] === typeof DEFAULTS[k] && !Number.isNaN(saved[k])) out[k] = saved[k];
+  out.renderDistance = Math.min(5, Math.max(1, Math.round(out.renderDistance)));
   out.duel = cleanDuel(saved.duel);
   if (out.mode === 'zero') { out.mode = 'solo'; out.noBuild = true; } // Zero Build used to be its own mode.
   if (saved.keys && typeof saved.keys === 'object') for (const a in saved.keys) if (ACTIONS[a] && typeof saved.keys[a] === 'string') out.keys[a] = saved.keys[a];
