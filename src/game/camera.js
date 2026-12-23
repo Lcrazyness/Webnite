@@ -94,8 +94,8 @@ export class FollowCamera {
     right.set(-Math.cos(this.yaw), 0, Math.sin(this.yaw));
 
     if (this.firstPerson) {
-      // Lower the first-person camera slightly; the full-body viewmodel is centered separately.
-      const eye = { x: this.pivot.x, y: this.pivot.y + Math.max(0.65, this.height - 0.2) + this.dip, z: this.pivot.z };
+      // The character is hidden in first-person, so place the eye just ahead of the head.
+      const eye = { x: this.pivot.x, y: this.pivot.y + this.height + this.dip + 0.2, z: this.pivot.z };
       const clear = this.#clear(eye, forward, 0.22);
       camera.position.set(eye.x + forward.x * clear, eye.y + forward.y * clear, eye.z + forward.z * clear);
     } else {

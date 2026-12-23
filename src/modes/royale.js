@@ -49,8 +49,6 @@ export class RoyaleMode {
     const match = this.match = new Match({ mode: options.mode, seed: options.seed ?? (Date.now() >>> 0) % 1e6 + 1, players: options.players, noBuild: options.noBuild });
     this.skill = botSkill(profile.progress, !!rules.ranked);
     this.follow = new FollowCamera(match.sim.world, innerWidth / innerHeight);
-    // Three.js only renders camera-attached viewmodels when the camera is in the scene graph.
-    stage.scene.add(this.follow.camera);
     this.follow.reach = 340;
     this.kit = kitOf(profile.equipped);
     const you = this.player = match.join('you', profile.name, () => this.#command());
@@ -62,7 +60,6 @@ export class RoyaleMode {
     this.actors = new Map();
     for (const a of this.pool) a.salvager.model.visible = false;
     this.you = new Actor(you, this.kit.who, 0, this.kit);
-    this.you.mountViewmodel(this.follow.camera);
     this.firstPerson = false; this.follow.firstPerson = false; this.you.setFirstPerson(false);
     this.root.add(this.you.salvager.model);
     this.build = null; this.turn = 0; this.mat = 'wood'; this.edit = null; this.waitToWatch = 0; this.done = null; this.watching = null; this.panel = null; this.marker = null; this.wait = 0; this.time = 0;
@@ -241,7 +238,7 @@ export class RoyaleMode {
   }
 
   /** Rebooted by a teammate: play on. */
-  back() { this.watching = null; this.waitToWatch = 0; this.match.pace.focus = this.player; this.follow.pivot = null; this.feet = null; this.you.capture(); this.you.setWorldVisible(true); }
+  back() { this.watching = null; this.waitToWatch = 0; this.match.pace.focus = this.player; this.follow.pivot = null; this.feet = null; this.you.capture(); this.you.salvager.model.visible = true; }
 
   /** Your part is over: you won, or your team is out. */
   finish(place) {
@@ -268,7 +265,6 @@ export class RoyaleMode {
     this.root.visible = false;
     for (const a of this.actors.values()) a.salvager.model.visible = false;
     this.you.salvager.model.removeFromParent();
-    this.follow.camera.removeFromParent();
     this.field.dispose(); this.field = null;
     this.unhear?.();
     this.match.sim.world.free();
@@ -301,7 +297,7 @@ export class RoyaleMode {
     const firstPersonActive = this.firstPerson && !player.aboard && !player.vehicle && !this.watching;
     follow.firstPerson = firstPersonActive;
     you.setFirstPerson(firstPersonActive);
-    you.setWorldVisible(!player.aboard && !(player.out && player.gone > 1.2));
+    you.salvager.model.visible = !player.aboard && !(player.out && player.gone > 1.2);
     if (you.salvager.model.visible || firstPersonActive) you.draw(moving || 1e-4, alpha);
     const { subject } = this, actor = this.watching ? this.actors.get(this.watching) : you, feet = actor?.drawn ?? (this.feet ??= new THREE.Vector3()).copy(subject.position);
     if (this.watching && !paused) follow.yaw += angleTo(follow.yaw, subject.lookYaw) * Math.min(1, dt * 4);

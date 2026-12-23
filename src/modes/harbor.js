@@ -46,7 +46,6 @@ export class HarborMode {
     this.root.add(buildRoom(level), water.group, effects.group, ...courses.map((c) => c.group));
     stage.scene.add(this.root);
     const follow = this.follow = new FollowCamera(sim.world, innerWidth / innerHeight);
-    stage.scene.add(follow.camera);
     if (!level.starts[settings.start]) settings.start = 'harbor';
 
     const player = this.player = sim.add('you', level.starts[settings.start], () => {
@@ -59,7 +58,6 @@ export class HarborMode {
     const foePlayer = sim.add('foe', yard.spawns[1], () => null);
     sim.arm(player); sim.arm(foePlayer);
     const kit = kitOf(store.profile.equipped), you = this.you = new Actor(player, kit.who, 0, kit), foe = this.foe = new Actor(foePlayer, this.#others()[0], 9);
-    you.mountViewmodel(follow.camera);
     this.walkers = level.patrols.map((route, i) => {
       const think = createPatrol(route, createRandom(101 + i)), [x, z] = route.points[0];
       const walker = sim.add(`walker${i}`, { position: [x, 0, z], yaw: Math.PI }, () => think(walker, STEP, player.position));
@@ -102,7 +100,7 @@ export class HarborMode {
     this.root.visible = true;
   }
 
-  leave() { this.duels.forfeit(); for (const a of this.actors) a.setFirstPerson(false); this.firstPerson = false; this.follow.firstPerson = false; hideResult(); $('hud').hidden = true; this.root.visible = false; this.follow.camera.removeFromParent(); }
+  leave() { this.duels.forfeit(); for (const a of this.actors) a.setFirstPerson(false); this.firstPerson = false; this.follow.firstPerson = false; hideResult(); $('hud').hidden = true; this.root.visible = false; }
   get leaveCosts() { return this.duels.active && this.duels.ranked ? 'Leave, and lose this ranked duel' : ''; }
 
   #face(yaw) { this.you.capture(); this.follow.pivot = null; this.follow.yaw = yaw; this.follow.pitch = -0.12; }
