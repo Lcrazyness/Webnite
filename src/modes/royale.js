@@ -49,6 +49,8 @@ export class RoyaleMode {
     const match = this.match = new Match({ mode: options.mode, seed: options.seed ?? (Date.now() >>> 0) % 1e6 + 1, players: options.players, noBuild: options.noBuild });
     this.skill = botSkill(profile.progress, !!rules.ranked);
     this.follow = new FollowCamera(match.sim.world, innerWidth / innerHeight);
+    // Three.js only renders camera-attached viewmodels when the camera is in the scene graph.
+    stage.scene.add(this.follow.camera);
     this.follow.reach = 340;
     this.kit = kitOf(profile.equipped);
     const you = this.player = match.join('you', profile.name, () => this.#command());
@@ -266,6 +268,7 @@ export class RoyaleMode {
     this.root.visible = false;
     for (const a of this.actors.values()) a.salvager.model.visible = false;
     this.you.salvager.model.removeFromParent();
+    this.follow.camera.removeFromParent();
     this.field.dispose(); this.field = null;
     this.unhear?.();
     this.match.sim.world.free();

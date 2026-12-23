@@ -80,7 +80,8 @@ test('P toggles first-person view without interrupting the match', async ({ page
   await expect.poll(() => page.evaluate(() => window.webnite.mode.follow.firstPerson)).toBe(true);
   expect(await page.evaluate(() => {
     const { mode } = window.webnite, actor = mode.you, model = actor.viewSalvager;
-    return actor.viewmodelRoot.parent === mode.follow.camera
+    return mode.follow.camera.parent === mode.app.stage.scene
+      && actor.viewmodelRoot.parent === mode.follow.camera
       && actor.viewmodelRoot.visible
       && Math.abs(actor.viewmodelRoot.position.x) < 0.001
       && actor.viewmodelRoot.position.y < 0

@@ -82,14 +82,15 @@ export class Actor {
     const root = this.viewmodelRoot = new THREE.Group();
     root.name = 'Webnite full-body viewmodel';
     // Camera-space placement keeps the full character centered and visible on screen.
-    root.position.set(0, -0.9, -2.45);
-    root.scale.setScalar(0.95);
+    root.position.set(0, -0.98, -2.0);
+    root.scale.setScalar(1.15);
 
     const view = this.viewSalvager = createSalvager(this.who, this.kit.style);
-    view.model.rotation.y = Math.PI;
+    // The exported GLB faces +Z, toward the camera from this position.
     view.bodyMeshes.forEach((mesh, index) => {
       mesh.castShadow = mesh.receiveShadow = false;
-      mesh.renderOrder = index % 2 ? 1001 : 1000;
+      mesh.renderOrder = 1000 + index;
+      mesh.frustumCulled = false;
     });
     this.viewAnimator = new Animator(view.model, this.who, this.seed);
     this.viewHeld = new Held();
