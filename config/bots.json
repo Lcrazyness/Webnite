@@ -23,6 +23,10 @@
     "wren": {
       "style": "The storm chaser", "about": "Circles wide, jumps often and picks her moment.", "hero": true,
       "range": 14, "nerve": 0.7, "cover": 0.45, "burst": 0.95, "pause": 0.28, "strafe": 0.7, "jump": 0.22, "slide": 0.45, "flank": 0.75, "aims": 0.55, "crouch": 0.1, "steady": 0.85, "roam": 0.85
+    },
+    "skip": {
+      "style": "The skipper", "about": "Hops about, gets too close and never sits still.", "hero": true,
+      "range": 9, "nerve": 0.85, "cover": 0.2, "burst": 1.15, "pause": 0.3, "strafe": 0.85, "jump": 0.3, "slide": 0.4, "flank": 0.4, "aims": 0.3, "crouch": 0.05, "steady": 1.1, "roam": 0.9
     }
   }
 }

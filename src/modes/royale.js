@@ -294,7 +294,7 @@ export class RoyaleMode {
     this.#cast();
     for (const a of this.actors.values()) a.draw(moving || 1e-4, alpha);
     if (player.emote) player.emoteTime = this.time - player.emoteFrom;
-    const firstPersonActive = this.firstPerson && !player.aboard && !player.vehicle && !this.watching;
+    const firstPersonActive = this.firstPerson && !player.aboard && !player.vehicle && !this.watching && !player.emote && !player.out && player.state !== 'down';
     follow.firstPerson = firstPersonActive;
     you.setFirstPerson(firstPersonActive);
     you.salvager.model.visible = !player.aboard && !(player.out && player.gone > 1.2);
@@ -336,7 +336,7 @@ export class RoyaleMode {
     this.look = inside ? 'storm' : 'island'; stage.look(this.look);
     stage.dive(!player.aboard && follow.under);
     stage.follow(player.aboard && !this.watching ? this.field.ship.position : feet);
-    stage.render(follow.camera);
+    stage.render(follow.camera, firstPersonActive && !(scoped && follow.aim > 0.75) ? you.look(moving, { camera: follow.camera, yaw: follow.yaw, pitch: follow.pitch, aim: follow.aim, shake: settings.cameraShake }, stage) : null);
     if (player.vehicle) { engine(paused ? null : Math.abs(player.vehicle.speed) / player.vehicle.rules.top, player.vehicle.kind); if (!paused && player.vehicle.riders[0] === player && Math.abs(look.x) < 1e-4) { this.steady = (this.steady ?? 0) + dt; if (this.steady > 1 && Math.abs(player.vehicle.speed) > 3) follow.yaw += angleTo(follow.yaw, player.vehicle.yaw) * Math.min(1, dt * 2.5); } else this.steady = 0; }
     listenFrom(follow.camera.position, follow.yaw);
     hud.update(dt, { match, player, subject, follow, build: this.build, plan: this.plan, edit: this.edit, mat: this.mat, marker: this.marker, pings: this.pings, scoped: scoped && player.aiming && follow.aim > 0.75 && !this.watching, watching: this.watching, stats: () => [...debugLines(this.app), `bot skill ${this.skill.toFixed(2)}   full bots ${this.match.pace.full.size - 1}   mood ${this.match.pace.temper.toFixed(2)}`].join('\n') });

@@ -10,6 +10,13 @@ vec3 place(vec2 p) { float z = away(p); return vec3((p * 2.0 - 1.0) * uLens * z,
 const pass = (fragmentShader, uniforms) => new THREE.ShaderMaterial({ vertexShader: QUAD, fragmentShader, uniforms, depthTest: false, depthWrite: false });
 const target = (options = {}) => new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, depthBuffer: false, ...options });
 
+/** Draw a second scene over the first, never cut by its depth. */
+export function drawOver(renderer, { scene, camera }) {
+  const clear = renderer.autoClear, shadows = renderer.shadowMap.autoUpdate; renderer.autoClear = false; renderer.shadowMap.autoUpdate = false;
+  renderer.clearDepth(); renderer.render(scene, camera);
+  renderer.autoClear = clear; renderer.shadowMap.autoUpdate = shadows;
+}
+
 export class Lens {
   constructor(renderer) {
     this.renderer = renderer;
@@ -60,13 +67,13 @@ export class Lens {
 
   #draw(material, to) { this.quad.material = material; this.renderer.setRenderTarget(to); this.renderer.render(this.quad, this.camera); }
 
-  render(scene, camera, under) {
+  render(scene, camera, under, over = null) {
     const { renderer, depth, blur } = this, auto = renderer.info.autoReset; this.#resize();
     renderer.info.autoReset = false; renderer.info.reset();
     renderer.setRenderTarget(this.picture); renderer.render(scene, camera);
     const t = Math.tan((camera.fov * Math.PI) / 360) / camera.zoom; depth.uClip.value.set(camera.near, camera.far); depth.uLens.value.set(t * camera.aspect, t);
     const shadows = renderer.shadowMap.autoUpdate; renderer.shadowMap.autoUpdate = false;
-    this.#draw(this.corners, this.shade); this.#draw(this.bright, this.glow);
+    this.#draw(this.corners, this.shade); if (over) { renderer.setRenderTarget(this.picture); drawOver(renderer, over); } this.#draw(this.bright, this.glow);
     for (const wide of [1, 2.4]) { blur.uniforms.uPicture.value = this.glow.texture; blur.uniforms.uStep.value.set(wide / this.small[0], 0); this.#draw(blur, this.spare); blur.uniforms.uPicture.value = this.spare.texture; blur.uniforms.uStep.value.set(0, wide / this.small[1]); this.#draw(blur, this.glow); }
     this.develop.uniforms.uAir.value = under ? 1.15 : 0.92; this.#draw(this.develop, null);
     renderer.shadowMap.autoUpdate = shadows; renderer.info.autoReset = auto;

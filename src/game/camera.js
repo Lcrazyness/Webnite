@@ -120,6 +120,6 @@ export class FollowCamera {
     const fov = lerp(wide + this.boost * config.sprintFieldOfViewBoost * settings.cameraShake, narrow, this.aim);
     if (Math.abs(fov - camera.fov) > 0.01) { camera.fov = fov; camera.updateProjectionMatrix(); }
     const near = camera.position.distanceTo(this.pivot.clone().setY(clamp(camera.position.y, this.pivot.y + 0.2, this.pivot.y + 1.6)));
-    return this.firstPerson ? 0 : clamp((near - config.fadeEnd) / (config.fadeStart - config.fadeEnd), 0, 1);
+    return this.firstPerson ? 1 : clamp((near - config.fadeEnd) / (config.fadeStart - config.fadeEnd), 0, 1);
   }
 }

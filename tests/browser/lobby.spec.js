@@ -22,6 +22,8 @@ test('only one character is owned at first; another can be bought, worn and kept
   expect(start.owned.filter((id) => /odile|juno|tobin|bartholomew/.test(id)).length).toBe(1);
   await page.locator('[data-tab="shop"]').click();
   const id = await page.locator('.grid.big .card').first().getAttribute('data-item');
+  await expect(page.locator('[data-bundle="skip-bundle"]')).toContainText('5,000');
+  await page.locator('.grid.big .card').first().click();
   // Too poor: it says so and sells nothing.
   await page.getByRole('button', { name: /^Buy/ }).click();
   await expect(page.getByText('Not enough Cogs')).toBeVisible();

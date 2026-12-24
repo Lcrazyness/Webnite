@@ -19,6 +19,9 @@ import numpy as np
 from mathutils import Vector
 from mathutils.bvhtree import BVHTree
 from hero import HEROES
+from fruit import FRUIT
+
+HEROES = {**HEROES, **FRUIT}
 
 MAKERS = {**SALVAGERS, **HEROES}
 
@@ -57,7 +60,7 @@ def build(name):
     bpy.context.collection.objects.link(rig)
     bpy.context.view_layer.objects.active = rig
     bpy.ops.object.mode_set(mode='EDIT')
-    for bone, (head, tail, parent) in skeleton().items():
+    for bone, (head, tail, parent) in getattr(MAKERS[name], 'bones', skeleton)().items():
         e = data.edit_bones.new(bone)
         e.head, e.tail = head, tail
         if parent:

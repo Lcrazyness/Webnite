@@ -1,6 +1,6 @@
 // Renderer, lights, sky and the shadow that follows the player.
 import * as THREE from 'three';
-import { Lens } from './lens.js';
+import { drawOver, Lens } from './lens.js';
 import { onLite } from './lite.js';
 
 const DEEP = '#1F5F68', SHADOW = 36;
@@ -106,11 +106,14 @@ export class Stage {
     return false;
   }
 
-  render(camera) {
+  /** `over` is a small scene with its own camera, drawn on top: first person arms. */
+  render(camera, over = null) {
     if (this.#behind() && !this.fresh) return;
     this.fresh = false;
     this.sky.position.copy(camera.position); 
-    if (this.high) (this.lens ??= new Lens(this.renderer)).render(this.scene, camera, this.under); else this.renderer.render(this.scene, camera);
+    if (this.high) (this.lens ??= new Lens(this.renderer)).render(this.scene, camera, this.under, over);
+    else if (!over) this.renderer.render(this.scene, camera);
+    else { const { info } = this.renderer; info.autoReset = false; info.reset(); this.renderer.render(this.scene, camera); drawOver(this.renderer, over); info.autoReset = true; }
     this.drawn++;
     const gl = this.renderer.getContext(), sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0); if (sync) this.queue.push(sync); gl.flush();
   }

@@ -47,9 +47,10 @@ const give = (p, id) => (p.owned.includes(id) ? p : { ...p, owned: [...p.owned, 
 
 /** Today's stock, the same for everyone on the same day. */
 export function shopFor(now) {
-  const day = Math.floor(now / DAY), random = createRandom(day * 7919 + 13), stock = ITEMS.filter((i) => i.from === 'shop'), shuffled = stock.map((i) => [random(), i]).sort((a, b) => a[0] - b[0]).map(([, i]) => i);
+  const day = Math.floor(now / DAY), random = createRandom(day * 7919 + 13), special = BUNDLES.find((b) => b.always), stock = ITEMS.filter((i) => i.from === 'shop' && !special.items.includes(i.id)), shuffled = stock.map((i) => [random(), i]).sort((a, b) => a[0] - b[0]).map(([, i]) => i);
   const featured = shuffled.filter((i) => i.type === 'outfit').slice(0, catalog.shop.featured), daily = shuffled.filter((i) => !featured.includes(i) && i.type !== 'outfit').slice(0, catalog.shop.daily);
-  return { featured, daily, bundle: BUNDLES[day % BUNDLES.length], endsAt: (day + 1) * DAY };
+  const turns = BUNDLES.filter((b) => !b.always);
+  return { featured, daily, special, bundle: turns[day % turns.length], endsAt: (day + 1) * DAY };
 }
 
 /** What a bundle costs you now; things you own already come off the price. */
