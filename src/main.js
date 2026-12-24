@@ -13,6 +13,7 @@ import { store } from './core/store.js';
 import { HarborMode, settleUnfinished } from './modes/harbor.js';
 import { LobbyScene } from './modes/lobbyScene.js';
 import { RoyaleMode } from './modes/royale.js';
+import { Room } from './net/room.js';
 import { IslandView } from './render/island.js';
 import { setInk, setLite } from './render/lite.js';
 import { loadSalvager, SALVAGERS } from './render/salvager.js';
@@ -24,11 +25,12 @@ import { $, h } from './ui/dom.js';
 import { Lobby, MODES } from './ui/lobby.js';
 import { padMenu } from './ui/navigate.js';
 import { settingsSheet } from './ui/pages/settings.js';
+import { hideResult } from './ui/result.js';
 import { hideSummary } from './ui/summary.js';
 import { TouchControls } from './ui/touch.js';
 
 /** Let the browser paint before the next piece of work. */
-const breathe = () => new Promise((done) => requestAnimationFrame(() => setTimeout(done, 0)));
+const breathe = () => new Promise((done) => { requestAnimationFrame(() => setTimeout(done, 0)); setTimeout(done, 400); /* A hidden page never paints. */ });
 
 class App {
   constructor(stage) {
@@ -36,6 +38,7 @@ class App {
     this.input = new Input(stage.renderer.domElement, (a) => this.#action(a));
     this.touch = new TouchControls({ input: this.input, act: (a) => this.#action(a) });
     this.paused = false; this.sharp = 1;
+    this.room = new Room({ start: (plan, id) => this.launch({ kind: 'online', plan, id, mate: this.room.mate }), stopped: (why) => this.#stopped(why) });
     this.loop = new Loop(STEP, () => this.mode.step(), (dt, alpha) => {
       this.input.pollPad((b) => this.#pad(b)); this.mode?.draw(dt, alpha, this.loop.paused);
       this.touch.update(this.playing && !this.paused && !this.held && !this.launching ? this.mode.touchState : { on: false });
@@ -52,7 +55,7 @@ class App {
     this.stage.scene.add(this.view.group, this.sea.group);
     progress(0.85); await breathe();
     this.lobbyScene = new LobbyScene(this, this.view, this.sea);
-    this.lobby = new Lobby({ launch: (o) => this.launch(o), changed: () => this.changed(), input: this.input, scene: this.lobbyScene });
+    this.lobby = new Lobby({ launch: (o) => this.launch(o), changed: () => this.changed(), input: this.input, scene: this.lobbyScene, room: this.room });
     this.royale = new RoyaleMode(this, this.view, this.sea);
     this.changed();
     progress(1);
@@ -82,12 +85,14 @@ class App {
   async launch(options) {
     if (this.launching) return;
     this.launching = true;
+    if (options.kind !== 'online') this.room.leave();
+    hideResult(); document.querySelectorAll('.modal').forEach((m) => m.remove());
     this.options = options;
     fillScreen(); stayAwake(true);
     this.input.setActive(true); // Asks for the mouse while the click still counts.
     this.lobby.hide(); $('pause').hidden = true;
     music(false);
-    const name = options.kind === 'royale' ? MODES[options.mode].name : options.kind === 'explore' ? 'Free practice' : options.custom ? 'Custom duel' : options.ranked ? 'Ranked duel' : 'Duel';
+    const name = options.kind === 'royale' ? MODES[options.mode].name : options.kind === 'online' ? `You against ${options.mate.name}` : options.kind === 'explore' ? 'Free practice' : options.custom ? 'Custom duel' : options.ranked ? 'Ranked duel' : 'Duel';
     const bar = curtain(name, options.kind === 'royale' ? 'Loading the island and 99 bots' : 'Loading the harbor', itemOf(store.profile.equipped.loading).colors);
     bar(0.3); await breathe(); await breathe();
     if (options.kind === 'royale') this.#enter(this.royale, options); else { this.harbor ??= new HarborMode(this); this.#enter(this.harbor, options); }
@@ -98,10 +103,23 @@ class App {
     this.launching = false;
     this.playing = true; document.documentElement.classList.add('playing');
     this.resume();
+    this.loop.unseen(!!this.mode.live);
+    if (document.hidden) this.pause();
     this.#held();
   }
 
+  /** An online match ended because someone left or the connection went. */
+  #stopped(why) {
+    this.harbor.online.stop();
+    if (this.launching) { setTimeout(() => this.#stopped(why), 200); return; }
+    if (!this.playing || this.options.kind !== 'online') return;
+    this.toLobby('friends');
+    ask({ title: 'The match ended', text: `${why} Nothing was recorded.`, yes: 'OK', no: null });
+  }
+
   toLobby(page = 'play') {
+    if (page === 'play' && this.mode?.live) page = 'friends';
+    this.loop.unseen(false);
     hideSummary();
     this.playing = false; this.paused = false; stayAwake(false); document.documentElement.classList.remove('playing');
     $('pause').hidden = true;
@@ -125,7 +143,7 @@ class App {
   pause() {
     if (!this.playing || this.held || this.launching) return;
     if (this.mode.panel) { this.mode.open(null); return; }
-    this.paused = true; this.loop.paused = true;
+    this.paused = true; this.loop.paused = !this.mode.live; // A friend's match goes on.
     this.input.setActive(false);
     this.#drawPause(false);
     play('back', { bus: 'interface' });
@@ -134,7 +152,7 @@ class App {
     const host = $('pause'), leave = this.mode.leaveCosts || 'Return to lobby', refresh = () => this.#drawPause(true);
     host.hidden = false;
     host.replaceChildren(withSettings ? h('div.wrap', settingsSheet({ refresh, changed: () => this.changed(), input: this.input }), h('button.btn.yellow', { onclick: () => this.#drawPause(false) }, 'Back'))
-      : h('div.panel', h('h1', 'Paused'), h('p', 'Every opponent is a bot, so the match waits for you.'), h('button.btn.yellow', { id: 'resume', onclick: () => this.resume() }, 'Resume'), h('button.btn', { onclick: () => this.#drawPause(true) }, 'Settings'), h('button.btn', { id: 'leave', onclick: () => this.toLobby() }, leave)));
+      : h('div.panel', h('h1', this.mode.live ? 'Menu' : 'Paused'), h('p', this.mode.live ? `The match goes on while this is open, and ${this.room.mate?.name ?? 'your friend'} can still hit you.` : 'Every opponent is a bot, so the match waits for you.'), h('button.btn.yellow', { id: 'resume', onclick: () => this.resume() }, 'Resume'), h('button.btn', { onclick: () => this.#drawPause(true) }, 'Settings'), h('button.btn', { id: 'leave', onclick: () => this.toLobby() }, leave)));
     if (!withSettings) $('resume').focus();
   }
 

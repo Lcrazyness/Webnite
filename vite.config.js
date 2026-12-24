@@ -1,7 +1,12 @@
 import { defineConfig } from 'vite';
+import { attachRooms } from './server/rooms.js';
+
+/** The dev server also runs the room server, on the same address, so online duels work without a second program. */
+const rooms = { name: 'webnite-rooms', configureServer(server) { if (!server.httpServer) return; const open = attachRooms(server.httpServer, { shared: true }); server.httpServer.on('close', () => open.close()); } };
 
 export default defineConfig({
   base: './',
+  plugins: [rooms],
   // The preview proxy uses changing host names; this only affects the local dev server.
   server: { host: '0.0.0.0', port: 5173, allowedHosts: true },
   preview: { host: '0.0.0.0', port: 4173, allowedHosts: true },

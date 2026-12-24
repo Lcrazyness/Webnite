@@ -18,7 +18,7 @@ export class DuelMode {
     this.bots = [];
     this.#enlist(this.foe);
     this.sim.events.on('roundReady', () => { for (const b of this.playing) b.brain.reset(); });
-    this.sim.events.on('duelOver', ({ winner }) => this.#finish(winner === 0));
+    this.sim.events.on('duelOver', ({ winner }) => { if (this.duel) this.#finish(winner === 0); });
     /** Called with the result once a duel is done. */
     this.onDone = () => {};
   }

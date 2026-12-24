@@ -16,6 +16,7 @@ import { lockerPage } from './pages/locker.js';
 import { passPage } from './pages/pass.js';
 import { questsPage } from './pages/quests.js';
 import { fillScreen } from '../core/device.js';
+import { friendsPage } from './pages/friends.js';
 import { settingsPage } from './pages/settings.js';
 import { teamsPage } from './pages/teams.js';
 import { sizeOf } from '../../shared/rules/customDuel.js';
@@ -31,11 +32,13 @@ export const MODES = {
   casual: { name: 'Duel', text: 'One bot, best of three rounds', art: ['#14566B', '#3FB6C9', '#FFE1A6'], group: 'Harbor' },
   rankedDuel: { name: 'Ranked duel', text: 'One bot, with your rank at stake', art: ['#5A2A6B', '#C36AC9', '#FFD9A6'], group: 'Harbor' },
   custom: { name: 'Custom duel', text: 'Build both teams: any size, skill and weapon', art: ['#7A2B2B', '#E8743A', '#FFE9A8'], group: 'Harbor' },
+  online: { name: 'Duel a friend', text: 'A real person, with a code to join', art: ['#1B4FA8', '#35C2E8', '#FFE27A'], group: 'Harbor' },
   explore: { name: 'Free practice', text: 'Swing, swim and run the courses', art: ['#1E6B4A', '#6BCF8E', '#F3FFC8'], group: 'Harbor' },
 };
 const TABS = { play: 'Play', shop: 'Shop', locker: 'Locker', pass: 'Passes', quests: 'Quests', career: 'Career', settings: 'Settings' };
-const PAGES = { play: playPage, locker: lockerPage, shop: shopPage, pass: passPage, quests: questsPage, career: careerPage, settings: settingsPage, teams: teamsPage };
+const PAGES = { play: playPage, locker: lockerPage, shop: shopPage, pass: passPage, quests: questsPage, career: careerPage, settings: settingsPage, teams: teamsPage, friends: friendsPage };
 const NEWS = [
+  { title: 'Duel a friend', text: 'Make a room, send the code, and fight a real person. It works on Chromebooks too.', go: 'friends', art: ['#1B4FA8', '#35C2E8', '#FFE27A'] },
   { title: 'The island grew', text: '22 new places to find, from Snowglobe Village to Mirage Oasis. And you can now build your own duel teams.', go: null, art: ['#2B63D9', '#51B7FF', '#FFE58A'] },
   { title: 'Season 1: High Tide', text: '25 tiers of outfits, gliders and emotes, with a free track.', go: 'pass', art: ['#1C0B3F', '#6A2BC2', '#E08AFF'] },
   { title: 'Fresh stock every day', text: 'Spend the Cogs you earn. No real money anywhere.', go: 'shop', art: ['#5A1B3C', '#E8653A', '#FFD27A'] },
@@ -49,8 +52,9 @@ export class Lobby {
     if (!MODES[settings.mode]) settings.mode = 'solo';
     store.set(refreshQuests(store.profile, Date.now()));
     this.root = $('lobby');
+    app.room.on(() => { if (!this.root.hidden && this.page === 'friends') this.draw(); });
     this.top = h('header.topbar'); this.body = h('main'); this.root.append(this.top, this.body);
-    store.on(() => { if (!this.root.hidden) this.bar(); });
+    store.on(() => { if (!this.root.hidden) { this.bar(); app.room.refresh(); } });
     this.root.addEventListener('click', (e) => { wake(); if (e.target.closest('button')) play('click', { bus: 'interface', gap: 0.04 }); });
     this.root.addEventListener('pointerover', (e) => { const b = e.target.closest?.('button'); if (b && b !== this.over) { this.over = b; play('hover', { bus: 'interface', gap: 0.05 }); } else if (!b) this.over = null; });
     // Drag anywhere outside a panel to turn your character.
@@ -60,7 +64,7 @@ export class Lobby {
     for (const n of ['pointerup', 'pointercancel']) this.root.addEventListener(n, () => { from = null; });
     setInterval(() => { if (!this.root.hidden && this.page === 'play' && !this.finding && !choosing && !this.root.querySelector('.news:hover, .news:focus-within')) { news = (news + 1) % NEWS.length; const n = this.root.querySelector('.news'); n?.replaceWith(newsCard(this.ui)); } }, 7000);
     const go = (page, arg) => this.go(page, arg);
-    this.ui = { scene: app.scene, input: app.input, changed: app.changed, refresh: () => this.draw(), go, lobby: this, scroll: (el, first) => { const at = this.spots[el.dataset.scroll]; queueMicrotask(() => requestAnimationFrame(() => { if (at) { el.scrollTop = at[0]; el.scrollLeft = at[1]; } else first?.(); el.addEventListener('scroll', () => { this.spots[el.dataset.scroll] = [el.scrollTop, el.scrollLeft]; }); })); } };
+    this.ui = { scene: app.scene, input: app.input, room: app.room, changed: app.changed, refresh: () => this.draw(), go, lobby: this, scroll: (el, first) => { const at = this.spots[el.dataset.scroll]; queueMicrotask(() => requestAnimationFrame(() => { if (at) { el.scrollTop = at[0]; el.scrollLeft = at[1]; } else first?.(); el.addEventListener('scroll', () => { this.spots[el.dataset.scroll] = [el.scrollTop, el.scrollLeft]; }); })); } };
   }
 
   show(page = 'play') { this.root.hidden = false; store.set(refreshQuests(store.profile, Date.now())); this.go(page); }
@@ -93,6 +97,7 @@ export class Lobby {
 
   /** Fill the island, then load. Cancel works until the count is done. */
   find() {
+    if (settings.mode === 'online') return this.go('friends');
     fillScreen();
     const royaleMode = !!royale.modes[settings.mode];
     if (!royaleMode) return this.app.launch(this.options());
@@ -140,11 +145,11 @@ function playPage(ui) {
   return h('div.page.home', h('div.tags', tags),
     h('div.side', newsCard(ui)),
     h('div.launch', lobby.finding ? h('div.finding', h('b', 'Filling the island'), h('span', { id: 'found', role: 'status' }, `${lobby.finding.n} of 100`), h('small', 'You and 99 bots'), h('button.btn', { id: 'cancel', onclick: () => lobby.cancel() }, 'Cancel'))
-      : [h('h1', settings.mode === 'ranked' ? 'Battle royale ranked' : m.group), h('p.skill', ranked ? `${rank.name} ${rank.within}/${rank.size}. ` : '', settings.mode === 'custom' ? 'Bots: as you set them' : `Bots: ${skill}`), extra,
+      : [h('h1', settings.mode === 'ranked' ? 'Battle royale ranked' : m.group), h('p.skill', ranked ? `${rank.name} ${rank.within}/${rank.size}. ` : '', settings.mode === 'online' ? 'No bots. One friend' : settings.mode === 'custom' ? 'Bots: as you set them' : `Bots: ${skill}`), extra,
         h('button.modecard', { id: 'mode', title: m.text, onclick: () => { choosing = true; ui.refresh(); lobby.body.querySelector('.mode.on')?.focus(); } }, icon(settings.mode), h('b', m.name)),
         rules ? h('button.switch', { id: 'no-build', role: 'switch', 'data-action': 'no-build', 'aria-checked': String(settings.noBuild), title: 'Turn building off for everyone, in any battle royale mode', onclick: () => set('noBuild', !settings.noBuild) }, h('b', 'No build'), h('i')) : null,
         h('button.playbtn', { id: 'play', 'data-first': true, onclick: () => lobby.find() }, 'Play')]),
     h('button.lvl', { 'aria-label': `Level ${p.level}. Open career`, style: { '--k': `${(p.xp / needed(p.level)) * 360}deg` }, onclick: () => ui.go('career') }, h('span', h('small', 'LVL'), h('b', String(p.level)))),
-    h('div.hints', h('button', { onclick: () => ask({ title: 'Playing with friends', text: 'WEBNITE runs fully on your computer, so everyone you meet is a bot. Playing with real people needs a game server that is not running yet.', yes: 'OK', no: null }) }, icon('person'), 'Friends'), h('button', { onclick: () => ui.scene.dance() }, icon('bolt'), 'Emote'), h('button', { onclick: () => ui.go('quests') }, icon('star'), 'Quests')));
+    h('div.hints', h('button', { id: 'friends', onclick: () => ui.go('friends') }, icon('person'), ui.room.open ? `Room ${ui.room.code}` : 'Friends'), h('button', { onclick: () => ui.scene.dance() }, icon('bolt'), 'Emote'), h('button', { onclick: () => ui.go('quests') }, icon('star'), 'Quests')));
 }
 playPage.place = 'lobby';

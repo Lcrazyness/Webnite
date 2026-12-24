@@ -10,15 +10,19 @@
 
 - **High detail mode on real hardware.** It was checked in pictures drawn by software, so its speed is unknown. It is off unless you turn it on.
 
+- **Online duels over a real internet connection.** They were tested between two browsers on one computer, and in simulation with a 60 ms delay each way. The server has not run on Render, and no school network or real Chromebook was tried.
+
 ## Short of the plan
 - Characters have 8,850 to 9,536 triangles; the target is about 8,000. They have no lower levels of detail yet.
 - Characters use painted vertex colors, not a texture sheet.
 - Each salvager has one idle pose with small variations. Knocked players have no crawling pose.
 - The three walkers in Explore follow fixed rounds and do not fight. Only duel bots do.
 - Bots do not drive. Early in a match they often miss each other on purpose, so the match lasts.
-- There is no online play.
+- Online play is one-on-one duels only. Friends cannot join a battle royale yet.
 
 ## Small flaws
+- An online duel trusts both computers, so a player who changes the game's code can cheat. The host's computer decides close calls, which gives the host a small edge. Play with friends.
+- If the host closes the page or loses connection for more than 25 seconds, the online duel ends without a result.
 - Level and rank are stored in the browser, so clearing its data resets them and they can be edited.
 - Outlines on the smallest details can break up at a distance.
 - Hands and gear can pass slightly through coats in extreme poses.

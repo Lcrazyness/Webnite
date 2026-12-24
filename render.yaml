@@ -1,0 +1,14 @@
+# The room server for online duels, on Render's free plan. The game itself stays on GitHub Pages.
+services:
+  - type: web
+    name: webnite-lcrazyness
+    runtime: node
+    plan: free
+    region: oregon
+    rootDir: server
+    buildCommand: npm install --omit=dev
+    startCommand: npm start
+    healthCheckPath: /
+    buildFilter:
+      paths:
+        - server/**
