@@ -79,10 +79,11 @@ test('P toggles first-person view without interrupting the match', async ({ page
   await page.keyboard.press('KeyP');
   await expect.poll(() => page.evaluate(() => window.webnite.mode.follow.firstPerson)).toBe(true);
   expect(await page.evaluate(() => {
-    const { mode } = window.webnite, actor = mode.you, arms = actor.salvager.firstPersonMeshes;
-    return arms.length > 0 && arms.every((mesh) => mesh.visible && mesh.isSkinnedMesh && mesh.geometry.index?.count > 0)
-      && actor.salvager.bodyMeshes.every((mesh) => !mesh.visible)
-      && actor.gun.parent === actor.salvager.model;
+    const actor = window.webnite.mode.you, { view } = actor;
+    // The arms and what they hold are drawn on their own, inside the picture; the body only throws a shadow.
+    const at = view.held.position;
+    return view.held.visible && view.arms.meshes.every((m) => m.geometry.index.count > 0) && Math.abs(at.y) < at.z && Math.abs(at.x) < at.z
+      && actor.salvager.bodyMeshes.every((m) => !m.visible || !m.material.colorWrite);
   })).toBe(true);
   await page.waitForTimeout(700);
   expect(await page.evaluate(() => window.webnite.match.sim.ticks)).toBeGreaterThan(before);
@@ -90,9 +91,7 @@ test('P toggles first-person view without interrupting the match', async ({ page
   await expect.poll(() => page.evaluate(() => window.webnite.mode.follow.firstPerson)).toBe(false);
   expect(await page.evaluate(() => {
     const actor = window.webnite.mode.you;
-    return actor.salvager.firstPersonMeshes.every((mesh) => !mesh.visible)
-      && actor.salvager.bodyMeshes.every((mesh) => mesh.visible)
-      && actor.gun.parent === actor.salvager.model;
+    return !actor.view && actor.salvager.bodyMeshes.every((m) => m.visible && m.material.colorWrite) && actor.gun.parent === actor.salvager.model;
   })).toBe(true);
   expect(problems).toEqual([]);
 });

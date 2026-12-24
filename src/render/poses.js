@@ -63,6 +63,7 @@ const REST = {
   juno: [[0.035, -0.385, 0.05, 0.6, 1, 0, -0.35], [-0.035, -0.385, 0.05, 0.6, -1, 0, -0.35]],
   tobin: [[0.08, -0.455, 0.06, 0.4, 0.3, 0, -1], [0.09, -0.21, 0.165, 0.85, -0.8, -0.8, -0.3]],
   wren: [[0.05, -0.4, 0.045, 0.5, 1, 0, -0.45], [-0.075, -0.45, 0.06, 0.45, -0.4, 0, -1]],
+  pip: [[0.15, -0.36, 0.07, 0.5, 1, 0, -0.45], [0.15, -0.36, 0.07, 0.5, -1, 0, -0.45]],
 };
 
 /** Standing still: breathing, slow weight shifts and small glances. */
@@ -299,6 +300,12 @@ export const EMOTES = {
     const n = Math.floor(t * 2.5) % 4, a = [[-0.3, 0.2], [0.1, 0.2], [0.1, -0.35], [-0.3, -0.35]][n], turn = [0.4, 0, -0.4, 0][n];
     set(p, HIP, 0, -0.03, 0); set(p, HIP_TURN, 0, turn * 0.4, 0); set(p, CHEST, 0, turn, 0); set(p, HEAD, 0, -turn * 1.4, 0);
     for (const i of [0, 1]) { const s = i ? -1 : 1; set(p, FOOT[i], s * 0.13, 0, 0, 0); set(p, HAND[i], s * 0.1, a[i], 0.3, 0.1); set(p, ELBOW[i], s, 0, -0.4); }
+  },
+  // Wobble like jelly, then two claps overhead.
+  jelly(p, t) {
+    const b = beatOf(t, 2.2), q = Math.abs(beatOf(t, 2.2)), n = Math.floor(t * 0.7) % 3 === 2, clap = n ? Math.abs(beatOf(t, 2.2)) : 0;
+    set(p, HIP, 0.09 * b, -0.13 + 0.09 * q, 0); set(p, HIP_TURN, 0.04, 0.22 * b, -0.2 * b); set(p, CHEST, 0.02, -0.2 * b, 0.26 * b); set(p, HEAD, 0.06 * q, 0.1 * b, 0.16 * b);
+    for (const i of [0, 1]) { const s = i ? -1 : 1, k = Math.max(0, -s * b); set(p, FOOT[i], s * 0.17, 0.12 * k, 0, 0.35 * k); set(p, HAND[i], n ? s * lerp(-0.12, 0.2, clap) : s * 0.26, n ? 0.5 : -0.06 + 0.2 * s * b, n ? 0.1 : 0.18, 0.1); set(p, ELBOW[i], s, -0.5, -0.2); }
   },
   bow(p, t) { const k = smooth(clamp(Math.sin(t * 1.6) * 1.8, 0, 1)); idle(p, { time: t, who: 'odile' }); p[HIP_TURN] += 0.5 * k; p[CHEST] += 0.6 * k; p[HEAD] += 0.3 * k; p[HIP + 2] -= 0.16 * k; set(p, HAND[1], 0.12, -0.24, 0.2, 0.3); set(p, ELBOW[1], -1, -0.2, -0.3); set(p, HAND[0], 0.36, -0.2 + 0.1 * k, -0.1, 0.1); },
   windmill(p, t) {

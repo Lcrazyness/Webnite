@@ -6,12 +6,26 @@ const Q = Math.PI / 2, IRON = '#55616D', DARK = '#2B333C', COAL = '#1C2229', STE
 /** A haft with a flared end and a wound grip, along +Z. */
 const haft = (s, c, wrap, r = 0.018, to = 0.5) => s.lathe([[0.001, -0.16], [r * 1.5, -0.155], [r * 1.5, -0.135], [r, -0.115], [r * 0.92, 0.1], [r * 1.08, to], [0.001, to]], c, 0, 0, 0, { flat: true, s: 10 }).row(7, (i) => s.ring(r * 1.02, 0.0055, wrap, 0, 0, -0.085 + i * 0.024, 0, 0, 9));
 
+// Dragon fruit, cut open: rind, a pink edge, pale flesh and seeds.
+const RIND = '#E92C7E', BLUSH = '#FF7DB2', FLESH = '#FFF6F0', SEED = '#33202F', LEAF = '#7CC23A', LIME = '#D6F06A';
+/** Points [z, y] round part of an ellipse. */
+const arc = (rz, ry, from, to, n = 14) => Array.from({ length: n + 1 }, (_, i) => { const a = from + ((to - from) * i) / n; return [Math.cos(a) * rz, Math.sin(a) * ry]; });
+/** Seeds in rings, never outside `ok`. */
+const seeds = (rz, ry, put, ok = () => true) => { for (let k = 1; k <= 3; k++) for (let i = 0; i < k * 6 + 1; i++) { const a = (i / (k * 6 + 1)) * 6.283 + k * 0.7, r = k * 0.235 + (i % 2) * 0.05, z = Math.cos(a) * rz * r, y = Math.sin(a) * ry * r; if (ok(z, y)) put(z, y); } };
+const leaf = (l, w) => [[0, -w * 0.35], [l * 0.3, -w], [l * 0.65, -w * 0.6], [l, w * 0.35], [l * 0.6, w * 0.75], [l * 0.25, w * 0.9], [0, w * 0.35]];
+
 /* ---- Pickaxes: the handle runs along +Z, the head is at the far end. ---- */
 export const PICKS = {
   // A forged miner's pick: curved spike one way, flat chisel the other.
   salvage: (s) => haft(s, WOOD, '#C9553C').block(0.052, 0.075, 0.08, IRON, 0, 0, 0.46).lathe([[0.02, -0.014], [0.028, -0.01], [0.028, 0.01], [0.02, 0.014]], BRASS, 0, 0, 0.51, { flat: true })
     .plate([[0.425, 0.03], [0.495, 0.03], [0.49, 0.12], [0.455, 0.22], [0.395, 0.3], [0.42, 0.2], [0.432, 0.11]], 0.034, STEEL, { bevel: 0.011 })
     .plate([[0.425, -0.03], [0.495, -0.03], [0.485, -0.13], [0.44, -0.23], [0.41, -0.222], [0.43, -0.12]], 0.042, STEEL, { bevel: 0.009 }).both((k) => s.drum(0.012, 0.01, BRASS, k * 0.028, 0, 0.46, 8)),
+  // Half a dragon fruit swung on a vine: the cut edge does the chopping.
+  pitaya: (s) => { haft(s, '#4E8F2A', CREAM, 0.02, 0.44); s.bend([[0.02, 0, -0.1], [0.024, 0.012, 0.05], [-0.022, 0.014, 0.16], [-0.012, -0.022, 0.27], [0.024, 0, 0.38]], 0.007, LIME, { s: 5, n: 20 });
+    const at = { z: 0.43, y: 0.05 }, half = arc(0.15, 0.235, -0.12, Math.PI + 0.12, 18); s.plate(half, 0.076, RIND, { ...at, bevel: 0.018 }).plate(half.map(([z, y]) => [z * 0.9, y * 0.9 + 0.004]), 0.084, BLUSH, { ...at, bevel: 0.006 }).plate(half.map(([z, y]) => [z * 0.82, y * 0.82 + 0.008]), 0.092, FLESH, { ...at, bevel: 0.006 });
+    seeds(0.135, 0.21, (z, y) => s.both((k) => s.ball(0.0075, SEED, k * 0.046, 0.055 + y, 0.43 + z, 0.45, 1.4, 1)), (z, y) => y > 0.018);
+    s.row(4, (i) => { const a = 0.45 + i * 0.75; s.plate(leaf(0.085, 0.022), 0.02, i % 2 ? LEAF : '#5FA42E', { z: 0.43 + Math.cos(a) * 0.14, y: 0.05 + Math.sin(a) * 0.222, rx: -a, bevel: 0.006 }); });
+    s.block(0.066, 0.05, 0.09, BRASS, 0, 0, 0.43).both((k) => s.drum(0.014, 0.01, IRON, k * 0.036, 0, 0.43, 8)); for (const [l, w, y, r, c] of [[0.2, 0.034, -0.015, 1.25, LEAF], [0.17, 0.028, -0.01, 1.75, LIME], [0.15, 0.024, -0.02, 0.8, '#5FA42E']]) s.plate(leaf(l, w), 0.022, c, { z: 0.43, y, rx: r, bevel: 0.007 }); return s; },
   // A ship's anchor with real flukes and a length of chain.
   anchor: (s) => { haft(s, '#4E7EA8', CREAM, 0.02, 0.5).ring(0.045, 0.012, BRASS, 0, 0, -0.2, 0, Q).block(0.045, 0.17, 0.035, BRASS, 0, 0, 0.27);
     s.plate([[0.42, 0], [0.45, 0.13], [0.4, 0.23], [0.3, 0.27], [0.32, 0.2], [0.25, 0.215], [0.34, 0.12], [0.37, 0.03], [0.37, -0.03], [0.34, -0.12], [0.25, -0.215], [0.32, -0.2], [0.3, -0.27], [0.4, -0.23], [0.45, -0.13]].map(([z, y]) => [z + 0.09, y]), 0.045, '#5E90BC', { bevel: 0.014 });
@@ -54,6 +68,10 @@ export const HEALS = {
 /* ---- Worn on the back, relative to the middle of the shoulder blades, facing -Z. ---- */
 const feather = (l, w) => [[0, 0], [w * 0.8, l * 0.25], [w, l * 0.6], [w * 0.55, l * 0.92], [0, l], [-w * 0.35, l * 0.8], [-w * 0.3, l * 0.3]];
 export const BACKS = {
+  // The other half of the fruit, leaves and all, carried cut side out.
+  pitaya: (s) => { const o = { x: 0, y: -0.08, z: -0.1, ry: Q }, all = arc(0.165, 0.225, 0, 6.283 * 21 / 22, 21); s.lathe([[0.001, 0.05], [0.09, 0.04], [0.15, 0.01], [0.165, -0.05]], RIND, 0, -0.08, -0.06, { s: 20, rx: Q }); s.plate(all, 0.09, RIND, { ...o, bevel: 0.022 }).plate(all.map(([a, b]) => [a * 0.9, b * 0.9]), 0.1, BLUSH, { ...o, bevel: 0.008 }).plate(all.map(([a, b]) => [a * 0.83, b * 0.83]), 0.112, FLESH, { ...o, bevel: 0.01 });
+    seeds(0.15, 0.205, (a, b) => s.ball(0.0085, SEED, a, -0.08 + b, -0.156, 0.8, 1.35, 0.45)); s.row(8, (i) => { const a = (i / 8) * 6.283 + 0.4; s.plate(leaf(0.09, 0.026), 0.022, i % 2 ? LEAF : '#5FA42E', { x: Math.cos(a) * 0.155, y: -0.08 + Math.sin(a) * 0.213, z: -0.09, ry: Q, rz: a, bevel: 0.007 }); });
+    s.row(5, (i) => s.plate(leaf(0.17 - Math.abs(i - 2) * 0.02, 0.028), 0.02, i % 2 ? LIME : LEAF, { x: (i - 2) * 0.025, y: 0.13, z: -0.09, ry: Q, rz: Q - (i - 2) * 0.36, bevel: 0.006 })); return s.both((k) => s.bend([[k * 0.1, 0.08, -0.05], [k * 0.12, 0.1, 0.02], [k * 0.12, -0.16, 0.02], [k * 0.1, -0.22, -0.05]], 0.012, '#6B3B2A')); },
   barrel: (s) => { s.lathe([[0.001, -0.17], [0.1, -0.17], [0.112, -0.16], [0.14, -0.05], [0.14, 0.05], [0.112, 0.16], [0.1, 0.17], [0.092, 0.15], [0.001, 0.15]], OAK, 0, -0.06, -0.14, { s: 14 }); for (const [y, r] of [[-0.12, 0.123], [-0.04, 0.141], [0.05, 0.141], [0.13, 0.12]]) s.ring(r, 0.009, IRON, 0, y - 0.06, -0.14, Q, 0, 18); s.row(14, (i) => { const a = (i / 14) * 6.283; s.box(0.004, 0.2, 0.004, '#7A4727', Math.sin(a) * 0.139, -0.06, -0.14 + Math.cos(a) * 0.139); });
     s.tube(0.016, 0.05, BRASS, 0, -0.14, -0.29).post(0.007, 0.03, BRASS, 0, -0.115, -0.3).box(0.034, 0.008, 0.01, BRASS, 0, -0.098, -0.3); return s.both((k) => s.bend([[k * 0.08, 0.1, -0.05], [k * 0.1, 0.1, 0.0], [k * 0.1, -0.16, 0.0], [k * 0.08, -0.2, -0.05]], 0.011, DARK)); },
   lantern: (s) => { s.lathe([[0.001, -0.02], [0.095, -0.02], [0.1, 0], [0.07, 0.025], [0.001, 0.025]], DARK, 0, -0.21, -0.14, { s: 6 }).lathe([[0.06, 0], [0.078, 0.06], [0.078, 0.14], [0.06, 0.19]], '#FFE07A', 0, -0.185, -0.14, { s: 12 }).ball(0.04, '#FF9B2F', 0, -0.1, -0.14, 1, 1.6, 1);
@@ -79,6 +97,10 @@ function sail(s, colors, { w = 2.8, d = 1.3, y = 2.9, droop = 0.62, n = 10, swee
   return s.bend([[-0.48, 1.95, 0.05], [-0.3, 2.0, 0.05], [0.3, 2.0, 0.05], [0.48, 1.95, 0.05]], 0.022, IRON).both((k) => s.tube(0.03, 0.01, DARK, k * 0.48, 1.95, 0.05));
 }
 export const GLIDERS = {
+  // A whole slice for a wing, with the crown leaves spread out on each side.
+  pitaya: (s) => { sail(s, [RIND, BLUSH], { w: 3.6, d: 1.25, n: 12, sweep: 0.5, droop: 0.5, belly: 0.26, rib: '#4E8F2A' }); const all = arc(0.62, 0.82, 0, 6.283 * 27 / 28, 27), o = { y: 3.14, z: 0.02, rz: Q }; s.plate(all, 0.16, RIND, { ...o, bevel: 0.05 }).plate(all.map(([a, b]) => [a * 0.9, b * 0.9]), 0.2, BLUSH, { ...o, bevel: 0.02 }).plate(all.map(([a, b]) => [a * 0.83, b * 0.83]), 0.24, FLESH, { ...o, bevel: 0.025 });
+    seeds(0.56, 0.74, (a, b) => { for (const k of [-1, 1]) s.ball(0.034, SEED, b, 3.14 + k * 0.121, a, 1, 0.4, 1.4); }); s.both((k) => { s.row(5, (i) => s.plate(leaf(0.62 - i * 0.05, 0.11), 0.045, i % 2 ? LIME : LEAF, { x: k * (0.75 + i * 0.24), y: 3.06 - i * 0.06 - i * i * 0.012, z: 0.42 - i * 0.1, ry: k * (0.25 + i * 0.16), rz: Q, bevel: 0.014 })); });
+    return s.row(5, (i) => s.plate(leaf(0.6, 0.1), 0.045, i % 2 ? LEAF : '#5FA42E', { x: (i - 2) * 0.13, y: 3.14, z: 0.55, ry: (i - 2) * 0.3, rz: Q, rx: 0, bevel: 0.014 })); },
   tarp: (s) => { sail(s, ['#EFE3C6', '#D9683B'], {}); return s.block(0.34, 0.3, 0.012, '#7FA9C9', 0.5, 3.0, -0.1, Q); },
   gull: (s) => { sail(s, ['#FFFFFF', '#E1EBF3'], { w: 3.8, d: 0.95, droop: 0.42, sweep: 0.55, rib: '#8FA6B8' }).lathe([[0.001, 0.62], [0.07, 0.54], [0.15, 0.4], [0.2, 0.15], [0.17, -0.3], [0.08, -0.7], [0.001, -0.8]], '#FFFFFF', 0, 3.0, 0.4, { flat: true, s: 12 }).lathe([[0.001, 0.32], [0.05, 0.14], [0.065, 0]], '#F5A62E', 0, 2.97, 0.96, { flat: true, s: 8 }); s.both((k) => s.ball(0.036, COAL, k * 0.115, 3.06, 0.8).plate([[0, 0], [-0.4, 0.05], [-0.42, -0.05]], 0.12, '#CBD8E2', { x: k * 0.08, y: 3.0, z: -0.3, rz: Q, bevel: 0.01 })); return s; },
   storm: (s) => { sail(s, ['#8B4DF2', '#4A35A8'], { w: 3.4, d: 1.7, n: 12, sweep: 0.75, droop: 0.5, belly: 0.3, rib: '#E3BEFF' }); s.ring(0.46, 0.035, '#E3BEFF', 0, 3.16, -0.1, Q, 0, 24).ball(0.16, '#F8E6FF', 0, 3.15, -0.1, 1, 0.7, 1, 2); return s.both((k) => s.plate([[0, 0.2], [0.09, 0.2], [0.05, 0.05], [0.13, 0.05], [-0.04, -0.24], [0.01, -0.02], [-0.06, -0.02]], 0.04, '#FFE35A', { x: k * 0.75, y: 3.08, z: 0.05, rz: Q, bevel: 0.006 })); },

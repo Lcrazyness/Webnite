@@ -4,7 +4,8 @@ import { angleTo, clamp, lerp } from '../../shared/sim/math.js';
 import { Animator } from '../render/animator.js';
 import { gearMaterial, Held, inkMaterial, muzzleOf, shapeOf } from '../render/gear.js';
 import { GrappleLine } from '../render/grappleLine.js';
-import { createSalvager } from '../render/salvager.js';
+import { BACK_ROOM, createSalvager } from '../render/salvager.js';
+import { Viewmodel } from '../render/viewmodel.js';
 
 export class Actor {
   /** @param {import('../../shared/rules/player.js').Player} player */
@@ -38,17 +39,18 @@ export class Actor {
     this.animator = new Animator(this.salvager.model, who, this.seed);
     this.line.wear(this.salvager.model);
     this.salvager.model.add(this.gun);
-    this.salvager.setFirstPerson(this.firstPerson);
+    this.view?.dispose(); this.view = null;
     this.glider = null;
     if (kit.back) {
       const j = this.animator.rig.joints.upperChest, back = new THREE.Group();
       back.add(new THREE.Mesh(shapeOf('back', kit.back), gearMaterial()), new THREE.Mesh(shapeOf('back', kit.back), inkMaterial()));
       const model = this.salvager.model; model.updateMatrixWorld(true);
-      const inside = new THREE.Matrix4().makeTranslation(j.bindP.x, j.bindP.y + 0.02, j.bindP.z - 0.08).premultiply(model.matrixWorld).premultiply(new THREE.Matrix4().copy(j.bone.matrixWorld).invert());
+      const inside = new THREE.Matrix4().makeTranslation(j.bindP.x, j.bindP.y + 0.02, j.bindP.z - 0.08 - (BACK_ROOM[who] ?? 0)).premultiply(model.matrixWorld).premultiply(new THREE.Matrix4().copy(j.bone.matrixWorld).invert());
       inside.decompose(back.position, back.quaternion, back.scale);
       j.bone.add(back);
     }
     parent?.add(this.salvager.model);
+    this.salvager.setFirstPerson(this.firstPerson);
   }
 
   /** Remember where the player was before a simulation step. */
@@ -65,14 +67,26 @@ export class Actor {
   /** Show or hide everything belonging to this player. */
   show(on) { this.salvager.model.visible = on; this.line.group.visible &&= on; }
 
-  /** Switch the character from its full body to its own weighted arms and hands. */
+  /** Swap the whole body for arms and a weapon in front of the eye. */
   setFirstPerson(on = false) {
+    if (this.firstPerson === !!on) return;
     this.firstPerson = !!on;
     this.salvager.setFirstPerson(this.firstPerson);
+    if (!on) { this.view?.dispose(); this.view = null; }
+  }
+
+  /** Move the first person arms. Call after the camera has moved; returns what to draw over the world. */
+  look(dt, eye, light) {
+    if (!this.firstPerson) return null;
+    this.view ??= new Viewmodel(this.who, this.kit.style);
+    this.view.point(eye.camera, this.player.grapple.phase === 'idle' ? null : this.player.grapple.hook);
+    this.view.update(dt, this, eye); this.view.light(light.fill, light.sun);
+    return this.view;
   }
 
   /** World position of the end of the barrel. */
   barrel() {
+    if (this.firstPerson && this.view?.ready) return this.view.muzzle;
     this.gun.updateWorldMatrix(true, false);
     return this.muzzle.set(0, 0.066, muzzleOf(this.held.name)).applyMatrix4(this.gun.matrixWorld);
   }
@@ -103,7 +117,7 @@ export class Actor {
     });
     this.gun.visible = !!weapon && !player.emote && player.state !== 'ride' && (gun ? player.state !== 'dive' : !['swim', 'mantle', 'dive', 'glide', 'down'].includes(player.state));
     const under = player.state === 'glide';
-    if (under && !this.glider) { this.glider = new THREE.Group(); const g = shapeOf('glider', this.kit.glider ?? 'tarp'), m = new THREE.Mesh(g, gearMaterial()); m.castShadow = true; this.glider.add(m, new THREE.Mesh(g, inkMaterial())); model.add(this.glider); this.open = 0; }
+    if (under && !this.glider) { this.glider = new THREE.Group(); const g = shapeOf('glider', this.kit.glider ?? 'tarp'), m = new THREE.Mesh(g, gearMaterial()); m.castShadow = true; this.glider.add(m, new THREE.Mesh(g, inkMaterial())); for (const o of this.glider.children) o.userData.stays = true; model.add(this.glider); this.open = 0; }
     if (this.glider) { this.open = under ? Math.min(1, this.open + dt * 5) : 0; this.glider.visible = under; this.glider.scale.set(this.open, 0.6 + 0.4 * this.open, this.open); this.glider.position.y = 2.9 * (1 - this.open) - 0.62; }
     this.gun.position.copy(this.animator.gun.at);
     this.gun.quaternion.copy(this.animator.gun.turn);

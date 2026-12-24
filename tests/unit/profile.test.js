@@ -41,6 +41,10 @@ describe('shop', () => {
   it('stock changes with the day, and bundles drop what you own', () => {
     expect(shopFor(NOW)).toEqual(shopFor(NOW + 1000));
     expect(shopFor(NOW).featured).toHaveLength(4);
+    const set = shopFor(NOW).special, rich = { ...freshProfile(), cogs: 5000 };
+    expect(set.price).toBe(5000); expect(bundlePrice(rich, set)).toBe(5000); expect(shopFor(NOW + 864e5 * 3).special).toBe(set); expect(shopFor(NOW).bundle).not.toBe(set);
+    const all = buy(rich, set.id); expect(all.ok).toBe(true); expect(all.profile.cogs).toBe(0); expect(new Set(set.items.map((id) => itemOf(id).type)).size).toBe(9); expect(set.items.every((id) => all.profile.owned.includes(id))).toBe(true);
+    expect(buy({ ...rich, cogs: 4999 }, set.id).ok).toBe(false); expect(kitOf(equip(all.profile, 'pip').equipped).who).toBe('pip');
     const b = BUNDLES[1], p = { ...freshProfile(), owned: [...freshProfile().owned, b.items[0]] };
     expect(bundlePrice(p, b)).toBeLessThan(b.price);
   });

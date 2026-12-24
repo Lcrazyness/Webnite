@@ -144,7 +144,7 @@ export class HarborMode {
     // Knocked out while your team fights on: watch one of them.
     const seen = player.alive || !duels.active ? you : duels.mates.find((a) => a === this.watched && a.player.alive) ?? duels.mates.find((a) => a.player.alive) ?? you;
     if (seen !== this.watched) { this.watched?.salvager.setFade(1); this.watched = seen; follow.pivot = null; }
-    const firstPersonActive = this.firstPerson && seen === you && player.alive;
+    const firstPersonActive = this.firstPerson && seen === you && player.alive && !player.emote;
     follow.firstPerson = firstPersonActive;
     for (const a of this.shown) { a.setFirstPerson(firstPersonActive && a === you); a.draw(dt, alpha); }
     const solid = follow.update(dt, seen.drawn, seen.player, settings);
@@ -158,7 +158,7 @@ export class HarborMode {
     for (const c of this.courses) { c.group.visible = !duels.active; c.draw(this.time); }
     stage.dive(follow.under);
     stage.follow(seen.drawn);
-    stage.render(follow.camera);
+    stage.render(follow.camera, firstPersonActive ? you.look(moving, { camera: follow.camera, yaw: follow.yaw, pitch: follow.pitch, aim: follow.aim, shake: settings.cameraShake }, stage) : null);
     this.hud.update(dt, player, { yaw: follow.yaw, fov: follow.camera.fov, aimAt: this.aimAt, blocked: this.#blocked(), course: duels.active ? null : this.courses.find((c) => c.running), score: this.#score(), camera: follow.camera, mates: duels.active ? duels.mates : [], watching: seen === you ? null : SALVAGERS[seen.who], stats: () => [...debugLines(this.app), `bot skill ${duels.active ? duels.skill.toFixed(2) : 'none'}`].join('\n') });
   }
 

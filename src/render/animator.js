@@ -26,7 +26,7 @@ export class Animator {
     this.layer = pose.createPose();
     this.weights = { idle: 1, stride: 0, slide: 0, air: 0, mantle: 0, swim: 0, swing: 0, down: 0, dive: 0, glide: 0, ride: 0, emote: 0 };
     this.tooled = this.sip = this.steep = this.sweep = 0;
-    this.armed = this.kick = this.kickSpeed = 0;
+    this.armed = this.kick = this.kickSpeed = this.shots = 0;
     /** Where the gun is, in model space. */
     this.gun = { at: new THREE.Vector3(), turn: new THREE.Quaternion(), grip: new THREE.Vector3() };
     this.stroke = this.go = this.deep = this.climbAngle = this.rope = 0;
@@ -51,7 +51,7 @@ export class Animator {
     this.gripped = 0;
   }
 
-  fired() { this.kickSpeed += 1.1; }
+  fired() { this.kickSpeed += 1.1; this.shots++; }
 
   jumped() { this.lead = this.phase < 0.5 ? -1 : 1; }
 
