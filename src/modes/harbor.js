@@ -10,6 +10,7 @@ import { Simulation, STEP } from '../../shared/sim/simulation.js';
 import { testGrounds as level } from '../../shared/world/grounds.js';
 import { CENTER, HALF, yard } from '../../shared/world/yard.js';
 import * as THREE from 'three';
+import { play } from '../core/audio.js';
 import { settings } from '../core/settings.js';
 import { store } from '../core/store.js';
 import { Actor } from '../game/actor.js';
@@ -83,6 +84,7 @@ export class HarborMode {
   start(options) {
     this.last = options;
     const { sim, duels, you, hud } = this, kit = kitOf(store.profile.equipped);
+    this.firstPerson = false; this.follow.firstPerson = false; you.setFirstPerson(false);
     you.wear(kit.who, kit);
     this.#others().forEach((w, i) => { if (this.walkers[i] && this.walkers[i].who !== w) this.walkers[i].wear(w); });
     hud.clear(); $('hud').hidden = false;
@@ -98,7 +100,7 @@ export class HarborMode {
     this.root.visible = true;
   }
 
-  leave() { this.duels.forfeit(); hideResult(); $('hud').hidden = true; this.root.visible = false; }
+  leave() { this.duels.forfeit(); for (const a of this.actors) a.setFirstPerson(false); this.firstPerson = false; this.follow.firstPerson = false; hideResult(); $('hud').hidden = true; this.root.visible = false; }
   get leaveCosts() { return this.duels.active && this.duels.ranked ? 'Leave, and lose this ranked duel' : ''; }
 
   #face(yaw) { this.you.capture(); this.follow.pivot = null; this.follow.yaw = yaw; this.follow.pitch = -0.12; }
@@ -114,6 +116,7 @@ export class HarborMode {
 
   onAction(action) {
     if (action === 'debug') this.hud.toggleDebug();
+    if (action === 'view') { this.firstPerson = !this.firstPerson; this.follow.firstPerson = this.firstPerson; this.you.setFirstPerson(this.firstPerson); play('click', { bus: 'interface' }); }
     if (action === 'shoulder') this.follow.swapShoulder();
     if (action === 'reset' && !this.duels.active) this.toStart();
   }
@@ -138,10 +141,12 @@ export class HarborMode {
     this.time += dt;
     const look = input.takeLook(dt, player.aiming);
     if (!paused) follow.turn(look.x, look.y);
-    for (const a of this.shown) a.draw(dt, alpha);
     // Knocked out while your team fights on: watch one of them.
     const seen = player.alive || !duels.active ? you : duels.mates.find((a) => a === this.watched && a.player.alive) ?? duels.mates.find((a) => a.player.alive) ?? you;
     if (seen !== this.watched) { this.watched?.salvager.setFade(1); this.watched = seen; follow.pivot = null; }
+    const firstPersonActive = this.firstPerson && seen === you && player.alive;
+    follow.firstPerson = firstPersonActive;
+    for (const a of this.shown) { a.setFirstPerson(firstPersonActive && a === you); a.draw(dt, alpha); }
     const solid = follow.update(dt, seen.drawn, seen.player, settings);
     seen.salvager.setFade(solid);
     if (solid <= 0.4) seen.gun.visible = false;

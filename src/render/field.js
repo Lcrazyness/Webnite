@@ -129,7 +129,7 @@ export class Field {
   }
 
   /** @param {object} o match, viewer position, and the players drawn as real models */
-  update(dt, { match, eye, detailed, camera, alpha = 1 }) {
+  update(dt, { match, eye, detailed, camera, alpha = 1, playerDistance = 420 }) {
     this.time += dt; this.sort -= dt;
     this.#drawBuilds(match.building);
     if (this.sort <= 0 || match.ground.version !== this.groundVersion) { this.sort = 0.3; this.groundVersion = match.ground.version; this.near = [...match.ground.near(eye.x, eye.z, lite.on ? 38 : 60)].slice(0, 250); }
@@ -158,7 +158,8 @@ export class Field {
       w.x += (p.position.x - w.x) * k; w.y += (p.position.y - w.y) * k; w.z += (p.position.z - w.z) * k;
       const { x, y, z } = w, far = Math.hypot(x - eye.x, z - eye.z);
       if (far > 420) continue;
-      seen.push(w); // Shots at them count where you see them.
+      seen.push(w); // Preserve the existing hit-test range even when this proxy is not drawn.
+      if (far > playerDistance) continue;
       const bob = p.flatSpeed > 1 ? Math.abs(Math.sin(this.time * 9 + p.team)) * 0.08 : 0;
       this.#put(this.crowd, x, p.knocked ? y - 0.5 : y + bob, z, p.yaw, 1, p.state === 'dive' ? 1.2 : 0, `hsl(${(p.look ?? 0) % 360},55%,62%)`);
       if (p.weapon.item && !p.knocked && p.state !== 'dive' && p.state !== 'glide') this.#put(this.crowdGuns, x, y + bob, z, p.yaw);

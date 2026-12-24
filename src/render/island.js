@@ -220,14 +220,17 @@ export class IslandView {
     return true;
   }
 
-  /** Leave out scenery nobody could see: behind hills, too small to make out, or lost in the haze. Players are never touched. */
+  /** Hide scenery beyond the selected render radius, behind hills, or too small to make out. */
   #cull(eye) {
     const { squares, culling } = this, far = 540 * this.near;
     if (culling) for (let n = Math.ceil(squares.length / 10); n > 0; n--) { const r = squares[this.turn++ % squares.length], d = Math.hypot(Math.max(r.x0 - eye.x, 0, eye.x - r.x1), Math.max(r.z0 - eye.z, 0, eye.z - r.z1)); r.hidden = d < far && this.#behindHill(r, eye); }
-    for (const land of this.land.children) land.visible = !culling || !this.regions.get(land.userData.region).hidden;
+    for (const land of this.land.children) {
+      const r = this.regions.get(land.userData.region), d = Math.hypot(Math.max(r.x0 - eye.x, 0, eye.x - r.x1), Math.max(r.z0 - eye.z, 0, eye.z - r.z1));
+      land.visible = d < far && (!culling || !r.hidden);
+    }
     for (const mesh of this.meshes) {
-      const s = mesh.boundingSphere, u = mesh.userData, d = Math.hypot(s.center.x - eye.x, s.center.z - eye.z) - s.radius;
-      mesh.visible = d < (culling && u.tiny ? (this.high ? 150 : 85) : far) && !(culling && this.regions.get(u.region).hidden);
+      const s = mesh.boundingSphere, u = mesh.userData, d = Math.hypot(s.center.x - eye.x, s.center.z - eye.z) - s.radius, limit = culling && u.tiny ? (this.high ? 150 : 85) : far;
+      mesh.visible = d < far && d < limit && !(culling && this.regions.get(u.region).hidden);
       // Far trees and rocks use their simpler shape. The gap between the two limits stops them from flickering.
       if (u.soft && !this.low) { const want = !culling ? 0 : d > (this.high ? 260 : 130) ? 1 : d < (this.high ? 240 : 112) ? 0 : u.now; if (want !== u.now) { u.now = want; mesh.geometry = u.shapes[want]; } }
     }

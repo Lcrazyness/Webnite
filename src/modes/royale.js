@@ -11,7 +11,7 @@ import { angleTo } from '../../shared/sim/math.js';
 import { RAPIER } from '../../shared/world/physics.js';
 import { engine, listenFrom, play } from '../core/audio.js';
 import { device } from '../core/device.js';
-import { settings } from '../core/settings.js';
+import { RENDER_DISTANCE_SCALE, settings } from '../core/settings.js';
 import { store } from '../core/store.js';
 import { Actor } from '../game/actor.js';
 import { FollowCamera } from '../game/camera.js';
@@ -60,6 +60,7 @@ export class RoyaleMode {
     this.actors = new Map();
     for (const a of this.pool) a.salvager.model.visible = false;
     this.you = new Actor(you, this.kit.who, 0, this.kit);
+    this.firstPerson = false; this.follow.firstPerson = false; this.you.setFirstPerson(false);
     this.root.add(this.you.salvager.model);
     this.build = null; this.turn = 0; this.mat = 'wood'; this.edit = null; this.waitToWatch = 0; this.done = null; this.watching = null; this.panel = null; this.marker = null; this.wait = 0; this.time = 0;
     this.tally = { built: 0, healed: 0, places: new Set() };
@@ -119,6 +120,14 @@ export class RoyaleMode {
     const { match, player, hud, app: { input } } = this;
     if (action === 'debug') return hud.toggleDebug();
     if (this.done && !this.watching) return;
+    if (action === 'view') {
+      if (this.watching) return;
+      this.firstPerson = !this.firstPerson;
+      this.follow.firstPerson = this.firstPerson;
+      this.you.setFirstPerson(this.firstPerson);
+      play('click', { bus: 'interface' });
+      return;
+    }
     if (action === 'map' || action === 'bag') return this.open(this.panel === action ? null : action);
     if (this.watching) { if (action === 'next' || action === 'previous') this.#watch(action === 'next' ? 1 : -1); return; }
     if (this.panel || input.frozen && action !== 'emote') return;
@@ -208,6 +217,7 @@ export class RoyaleMode {
     let i = this.watching ? list.indexOf(this.watching) : list.indexOf(by0);
     i = this.watching ? (i + by + list.length) % list.length : Math.max(0, i);
     this.watching = list[i]; this.match.pace.focus = this.watching;
+    this.firstPerson = false; this.follow.firstPerson = false; this.you.setFirstPerson(null);
     this.follow.pivot = null; this.follow.yaw = this.watching.lookYaw;
   }
 
@@ -251,6 +261,7 @@ export class RoyaleMode {
     if (!this.done && this.match.phase !== 'wait') this.finish(this.match.teamsLeft);
     this.wait = 0; engine(null);
     this.hud.stop();
+    this.firstPerson = false; this.follow.firstPerson = false; this.you.setFirstPerson(null);
     this.root.visible = false;
     for (const a of this.actors.values()) a.salvager.model.visible = false;
     this.you.salvager.model.removeFromParent();
@@ -277,14 +288,17 @@ export class RoyaleMode {
   draw(dt, alpha, paused) {
     const { app: { input, stage }, match, follow, player, you, hud } = this;
     if (!match) return;
-    const scoped = !!player.weapon.spec?.scope, look = input.takeLook(dt, player.aiming, scoped), moving = paused ? 0 : dt;
+    const scoped = !!player.weapon.spec?.scope, look = input.takeLook(dt, player.aiming, scoped), moving = paused ? 0 : dt, playerDistance = 420 * (RENDER_DISTANCE_SCALE[settings.renderDistance] ?? 1);
     if (this.onTarget && settings.aimHelp) { look.x *= 0.55; look.y *= 0.55; }
     if (!paused) follow.turn(look.x, look.y);
     this.#cast();
     for (const a of this.actors.values()) a.draw(moving || 1e-4, alpha);
     if (player.emote) player.emoteTime = this.time - player.emoteFrom;
+    const firstPersonActive = this.firstPerson && !player.aboard && !player.vehicle && !this.watching;
+    follow.firstPerson = firstPersonActive;
+    you.setFirstPerson(firstPersonActive);
     you.salvager.model.visible = !player.aboard && !(player.out && player.gone > 1.2);
-    if (you.salvager.model.visible) you.draw(moving || 1e-4, alpha);
+    if (you.salvager.model.visible || firstPersonActive) you.draw(moving || 1e-4, alpha);
     const { subject } = this, actor = this.watching ? this.actors.get(this.watching) : you, feet = actor?.drawn ?? (this.feet ??= new THREE.Vector3()).copy(subject.position);
     if (this.watching && !paused) follow.yaw += angleTo(follow.yaw, subject.lookYaw) * Math.min(1, dt * 4);
     let solid = 1;
@@ -295,6 +309,7 @@ export class RoyaleMode {
       if (Math.abs(camera.fov - 75) > 0.01) { camera.fov = 75; camera.updateProjectionMatrix(); }
       follow.pivot = null;
     } else { solid = follow.update(dt, feet, subject, settings); (actor ?? you).salvager.setFade(solid * (scoped && follow.aim > 0.75 && !this.watching ? 0 : 1)); }
+    for (const a of this.actors.values()) a.salvager.model.visible = Math.hypot(a.drawn.x - follow.camera.position.x, a.drawn.z - follow.camera.position.z) <= playerDistance;
     this.shootAt = player.out || player.aboard ? null : follow.shotPoint(you.drawn, player);
     this.#sights();
 
@@ -310,7 +325,7 @@ export class RoyaleMode {
 
     this.#air(moving);
     this.view.update(moving, follow.camera.position);
-    this.field.update(moving, { match, alpha: paused ? 1 : alpha, eye: subject.position, detailed: this.actors.size ? new Map([...this.actors, [player, you]]) : new Map([[player, you]]), camera: follow.camera });
+    this.field.update(moving, { match, alpha: paused ? 1 : alpha, eye: subject.position, detailed: this.actors.size ? new Map([...this.actors, [player, you]]) : new Map([[player, you]]), camera: follow.camera, playerDistance });
     this.water.update(moving, [player, ...this.actors.keys()]);
     this.effects.update(moving, follow.camera);
     this.trails.update(moving);

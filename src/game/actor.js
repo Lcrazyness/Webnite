@@ -23,6 +23,7 @@ export class Actor {
     this.line = new GrappleLine();
     this.gun = this.held.group;
     this.muzzle = new THREE.Vector3();
+    this.firstPerson = false;
     this.capture();
     this.wear(who);
   }
@@ -37,6 +38,7 @@ export class Actor {
     this.animator = new Animator(this.salvager.model, who, this.seed);
     this.line.wear(this.salvager.model);
     this.salvager.model.add(this.gun);
+    this.salvager.setFirstPerson(this.firstPerson);
     this.glider = null;
     if (kit.back) {
       const j = this.animator.rig.joints.upperChest, back = new THREE.Group();
@@ -62,6 +64,12 @@ export class Actor {
 
   /** Show or hide everything belonging to this player. */
   show(on) { this.salvager.model.visible = on; this.line.group.visible &&= on; }
+
+  /** Switch the character from its full body to its own weighted arms and hands. */
+  setFirstPerson(on = false) {
+    this.firstPerson = !!on;
+    this.salvager.setFirstPerson(this.firstPerson);
+  }
 
   /** World position of the end of the barrel. */
   barrel() {
