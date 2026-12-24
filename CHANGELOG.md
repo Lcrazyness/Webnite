@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.13.0 (2026-12-24): Bigger online duels
+
+The room server changed too. After this version goes live, press Manual Deploy on Render once.
+
+### Added
+- Rooms for up to four friends. Everyone can pick a side, and the host can add bots with a character and a skill: 2 v 2, 2 v 1, you and a friend against bots, or anything up to 4 v 4.
+- Find another team: two friends can search for another pair for a 2 v 2. The other team never sees your names, and never gets your network address.
+- First to 10 rounds, online and in custom duels.
+- Chat in the room and during online duels (Enter), with ready-made phrases and your equipped emotes (B). Friends can type. The other team in a found match only gets the phrases and emotes. Chat can be switched off in the settings.
+- If one player of a team leaves, a bot plays on for them.
+
+### Changed
+- Rematches start when everyone who is still in the room agrees.
+
 ## 0.12.0 (2026-12-22): Duel a friend
 
 ### Added

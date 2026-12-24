@@ -10,7 +10,7 @@ export const KEYS = {
   Move: { forward: ['KeyW', 'Move forward'], back: ['KeyS', 'Move back'], left: ['KeyA', 'Move left'], right: ['KeyD', 'Move right'], sprint: ['ShiftLeft', 'Sprint'], jump: ['Space', 'Jump, climb, open glider'], crouch: ['KeyC', 'Crouch, slide, dive'] },
   Fight: { reload: ['KeyR', 'Reload'], use: ['KeyE', 'Pick up, open, revive'], slot0: ['Digit1', 'Pickaxe'], slot1: ['Digit2', 'Slot 1'], slot2: ['Digit3', 'Slot 2'], slot3: ['Digit4', 'Slot 3'], slot4: ['Digit5', 'Slot 4'], slot5: ['Digit6', 'Slot 5'], shoulder: ['KeyK', 'Swap shoulder'] },
   Build: { wall: ['KeyQ', 'Wall'], ramp: ['KeyF', 'Ramp'], floor: ['KeyG', 'Floor'], roof: ['KeyV', 'Roof'], turn: ['KeyR', 'Turn piece'], material: ['KeyX', 'Change material'], edit: ['KeyT', 'Edit the piece you look at'] },
-  Other: { map: ['KeyM', 'Map'], bag: ['Tab', 'Inventory'], emote: ['KeyB', 'Emote wheel'], ping: ['Mouse1', 'Ping'], view: ['KeyP', 'Toggle first-person'] },
+  Other: { map: ['KeyM', 'Map'], bag: ['Tab', 'Inventory'], emote: ['KeyB', 'Emote wheel'], chat: ['Enter', 'Chat in online duels'], ping: ['Mouse1', 'Ping'], view: ['KeyP', 'Toggle first-person'] },
   'Duel and training': { grapple: ['KeyQ', 'Grapple'], reset: ['KeyT', 'Back to start'] },
 };
 export const ACTIONS = Object.assign({}, ...Object.values(KEYS));
@@ -19,7 +19,7 @@ export const RENDER_DISTANCE_SCALE = [0, 0.35, 0.5, 0.65, 0.82, 1];
 
 const DEFAULTS = {
   start: 'harbor', mode: 'solo', noBuild: false, foe: 'any', duel: freshDuel(), bestSwing: 0, bestDive: 0, fieldOfView: 80, sensitivity: 1, aimSensitivity: 0.7, scopeSensitivity: 0.45, invertLook: false,
-  toggleCrouch: false, toggleAim: false, toggleSprint: false, cameraShake: 1, resolution: 1, shadows: handheld ? 1 : 2, showFps: false, hudScale: 1, damageNumbers: true, autoPickup: handheld,
+  toggleCrouch: false, toggleAim: false, toggleSprint: false, cameraShake: 1, resolution: 1, shadows: handheld ? 1 : 2, showFps: false, hudScale: 1, damageNumbers: true, chat: true, autoPickup: handheld,
   // Phones start light and may lower their own resolution. Everything can be changed.
   detail: handheld ? 1 : 2, lowDetail: false, highDetail: false, culling: true, renderDistance: 5, autoResolution: handheld, touchLook: 1, touchSize: 1, aimHelp: true, autoFire: false,
   master: 0.8, effects: 0.9, music: 0.45, interface: 0.7, keys: {},
@@ -45,7 +45,7 @@ export const saveSettings = () => write(KEY, settings);
 export const keyOf = (action) => settings.keys[action] ?? ACTIONS[action]?.[0];
 /** A key's name as printed on it. */
 export function keyName(code = '') {
-  return { Space: 'Space', ShiftLeft: 'Shift', ShiftRight: 'R Shift', ControlLeft: 'Ctrl', AltLeft: 'Alt', Tab: 'Tab', ArrowUp: '↑', ArrowDown: '↓', ArrowLeft: '←', ArrowRight: '→', Backquote: '`', Minus: '-', Equal: '=', Comma: ',', Period: '.', Slash: '/', Mouse1: 'Middle', Mouse3: 'Mouse 4', Mouse4: 'Mouse 5' }[code] ?? code.replace(/^Key|^Digit/, '').replace('Numpad', 'Num ');
+  return { Space: 'Space', ShiftLeft: 'Shift', ShiftRight: 'R Shift', ControlLeft: 'Ctrl', AltLeft: 'Alt', Tab: 'Tab', ArrowUp: '↑', ArrowDown: '↓', ArrowLeft: '←', ArrowRight: '→', Backquote: '`', Minus: '-', Equal: '=', Comma: ',', Period: '.', Slash: '/', Enter: 'Enter', Mouse1: 'Middle', Mouse3: 'Mouse 4', Mouse4: 'Mouse 5' }[code] ?? code.replace(/^Key|^Digit/, '').replace('Numpad', 'Num ');
 }
 /** Bind a key. Another action in the same group that used it swaps over. */
 export function bind(action, code) {

@@ -1,9 +1,9 @@
 {
   "name": "webnite-rooms",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "private": true,
   "type": "module",
-  "description": "Introduces two WEBNITE players by a short code and passes their messages along.",
+  "description": "Introduces WEBNITE players by a short code, matches teams of two, and passes their messages along.",
   "engines": { "node": ">=22" },
   "scripts": { "start": "node index.js" },
   "dependencies": { "ws": "8.23.4" }

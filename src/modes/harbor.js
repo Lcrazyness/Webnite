@@ -23,6 +23,7 @@ import { Effects } from '../render/effects.js';
 import { buildRoom } from '../render/room.js';
 import { SALVAGERS } from '../render/salvager.js';
 import { Water } from '../render/water.js';
+import { MatchChat } from '../ui/chat.js';
 import { Hud } from '../ui/hud.js';
 import { hideResult, showResult } from '../ui/result.js';
 
@@ -71,13 +72,13 @@ export class HarborMode {
     const duels = this.duels = this.bots = new DuelMode({ sim, you, foe, nav: new Nav(yard, CENTER, HALF), progress: store.profile.progress, save: (progress) => store.set({ ...store.profile, progress }), record: (r) => store.set(finishDuel(store.profile, r)),
       pickWho: (random) => { const all = this.#others(); return all[Math.floor(random() * all.length)]; },
       addBot: () => { const n = this.actors.length, p = sim.add(`bot${n}`, yard.spawns[1], () => null); sim.arm(p); const a = new Actor(p, this.#others()[n % 3], n + 9); this.actors.push(a); this.root.add(a.salvager.model, a.line.group); return a; } });
-    // A friend sits in a seat of their own that never thinks: the internet moves it.
-    const friend = this.friend = new Actor(sim.add('friend', yard.spawns[1], () => null), this.#others()[0], 5);
-    sim.arm(friend.player); this.actors.push(friend); this.root.add(friend.salvager.model, friend.line.group);
-    this.online = new OnlineDuel({ sim, you, foe: friend, room: app.room, hud, profile: () => store.profile, save: (progress) => store.set({ ...store.profile, progress }), record: (r) => store.set(finishDuel(store.profile, r)) });
+    // Everyone in an online duel sits in a seat of their own, moved by another computer or by a bot.
+    const add = (n) => { const p = sim.add(`online${n}`, yard.spawns[1], () => null); sim.arm(p); const a = new Actor(p, this.#others()[n % 3], n + 20); this.actors.push(a); this.root.add(a.salvager.model, a.line.group); return a; };
+    this.chat = new MatchChat(app.room, { opened: (on) => { if (app.playing && !app.paused && !app.held) input.freeze(on); }, emote: (id) => this.online.emote(id) });
+    this.online = new OnlineDuel({ sim, you, add, nav: duels.nav, room: app.room, hud, nameOf: (who) => SALVAGERS[who], dress: (a, f) => { const theirs = f.worn ? kitOf(f.worn) : { who: f.who }; a.wear(theirs.who, theirs); }, profile: () => store.profile, save: (progress) => store.set({ ...store.profile, progress }), record: (r) => store.set(finishDuel(store.profile, r)) });
     listen({ sim, player, actors: this.actors, follow, hud, water, effects, mode: this });
-    this.online.onDone = duels.onDone = (result) => { app.hold(); $('hud').hidden = true; showResult(result); this.#asked(); };
-    $('rematch').addEventListener('click', () => { if (this.last.kind === 'online') { app.room.again(!app.room.want); return; } hideResult(); app.launch(this.last); });
+    this.online.onDone = duels.onDone = (result) => { app.hold(); this.chat.show(false); $('hud').hidden = true; this.found = !!result.found; showResult(result); this.#asked(); };
+    $('rematch').addEventListener('click', () => { if (this.last.kind === 'online') { if (this.found) { hideResult(); app.toLobby('friends'); if (app.room.canFind) app.room.find(true); return; } app.room.again(!app.room.want); return; } hideResult(); app.launch(this.last); });
     $('to-menu').addEventListener('click', () => { hideResult(); if (this.last.kind !== 'online') return app.toLobby(); app.room.again(false); app.toLobby('friends'); });
     app.room.on(() => this.#asked());
     sim.events.on('roundReady', () => { for (const a of this.duels.actors ?? []) a.capture(); this.#face(player.yaw); });
@@ -88,11 +89,13 @@ export class HarborMode {
   /** The card after an online duel: another match needs both players. */
   #asked() {
     if (this.last?.kind !== 'online' || $('result').hidden) return;
-    const { room } = this.app, name = room.mate?.name;
-    $('rematch').disabled = !room.ready;
-    $('rematch').textContent = !name ? 'Your friend left' : room.want ? `Waiting for ${name}` : room.wanted ? 'Play the rematch' : 'Ask for a rematch';
-    $('result-next').hidden = !(name && room.wanted && !room.want);
-    $('result-next').textContent = `${name} wants a rematch.`;
+    const { room } = this.app, { all, yes } = room.votes;
+    if (this.found) { $('rematch').disabled = !room.host; $('rematch').textContent = room.host ? 'Find another team' : `${room.person(0).name} can look for another team`; $('result-next').hidden = true; return; }
+    const solo = all === 1, stuck = !room.open || (solo && (!room.host || !!room.problem)), keen = [...room.wanted].map((s) => room.person(s).name);
+    $('rematch').disabled = stuck;
+    $('rematch').textContent = solo ? (stuck ? 'Nobody left to play' : 'Play again') : room.want ? `Waiting for the others, ${yes} of ${all}` : keen.length ? 'Play the rematch' : 'Ask for a rematch';
+    $('result-next').hidden = !keen.length || room.want;
+    $('result-next').textContent = keen.length === 1 ? `${keen[0]} wants a rematch.` : `${keen.length} players want a rematch.`;
   }
 
   get shown() { return this.duels.active ? this.duels.actors : [this.you, ...this.walkers]; }
@@ -110,9 +113,7 @@ export class HarborMode {
     const { duels } = this;
     duels.progress = store.profile.progress;
     if (options.kind === 'online') {
-      const theirs = kitOf(options.mate.worn);
-      this.friend.wear(theirs.who, theirs);
-      duels.start(options.plan, options.id);
+      duels.start(options.plan); this.chat.show(true);
       for (const a of duels.actors) a.capture();
       this.#face(this.player.yaw);
     } else if (options.kind === 'explore') { duels.stop(); this.player.weapon.equip(gunItem('rivet')); this.toStart(); } else {
@@ -125,7 +126,11 @@ export class HarborMode {
     this.root.visible = true;
   }
 
-  leave() { this.duels.forfeit(); for (const a of this.actors) a.setFirstPerson(false); this.firstPerson = false; this.follow.firstPerson = false; hideResult(); $('hud').hidden = true; this.root.visible = false; }
+  /** The chat is the one panel here. */
+  get panel() { return this.chat.on ? 'chat' : null; }
+  open(panel) { this.chat.open(panel === 'chat'); }
+
+  leave() { this.chat.show(false); this.duels.forfeit(); for (const a of this.actors) a.setFirstPerson(false); this.firstPerson = false; this.follow.firstPerson = false; hideResult(); $('hud').hidden = true; this.root.visible = false; }
   /** Other people are in this match, so it cannot stop for one of them. */
   get live() { return this.duels === this.online && this.online.active; }
   get leaveCosts() { return this.live ? 'Leave the match' : this.duels.active && this.duels.ranked ? 'Leave, and lose this ranked duel' : ''; }
@@ -139,9 +144,10 @@ export class HarborMode {
     this.#face(yaw);
   }
 
-  get touchState() { return { on: true, kind: 'harbor', gun: true }; }
+  get touchState() { return { on: !this.chat.on, kind: 'harbor', gun: true, chat: this.live }; }
 
   onAction(action) {
+    if (this.live && (action === 'chat' || action === 'emote')) { if (!this.chat.on) this.chat.open(true, action === 'chat'); return; }
     if (action === 'debug') this.hud.toggleDebug();
     if (action === 'view') { this.firstPerson = !this.firstPerson; this.follow.firstPerson = this.firstPerson; this.you.setFirstPerson(this.firstPerson); play('click', { bus: 'interface' }); }
     if (action === 'shoulder') this.follow.swapShoulder();
@@ -187,7 +193,7 @@ export class HarborMode {
     stage.dive(follow.under);
     stage.follow(seen.drawn);
     stage.render(follow.camera, firstPersonActive ? you.look(moving, { camera: follow.camera, yaw: follow.yaw, pitch: follow.pitch, aim: follow.aim, shake: settings.cameraShake }, stage) : null);
-    this.hud.update(dt, player, { yaw: follow.yaw, fov: follow.camera.fov, aimAt: this.aimAt, blocked: this.#blocked(), course: duels.active ? null : this.courses.find((c) => c.running), score: this.#score(), camera: follow.camera, mates: duels.active ? duels.mates : [], watching: seen === you ? null : SALVAGERS[seen.who], stats: () => [...debugLines(this.app), `bot skill ${duels.active && !this.live ? duels.skill.toFixed(2) : 'none'}`].join('\n') });
+    this.hud.update(dt, player, { yaw: follow.yaw, fov: follow.camera.fov, aimAt: this.aimAt, blocked: this.#blocked(), course: duels.active ? null : this.courses.find((c) => c.running), score: this.#score(), camera: follow.camera, mates: duels.active ? duels.mates : [], watching: seen === you ? null : seen.label ?? SALVAGERS[seen.who], stats: () => [...debugLines(this.app), `bot skill ${duels.active && !this.live ? duels.skill.toFixed(2) : 'none'}`].join('\n') });
   }
 
   /** Is something close by in the way of a shot at the crosshair? */
@@ -212,5 +218,5 @@ export function debugLines({ stage, loop, mode, room }) {
   const { render, memory } = stage.renderer.info, p = mode.player.position;
   return [`${(1000 / loop.frameMs).toFixed(0)} fps   ${loop.frameMs.toFixed(1)} ms   step ${loop.stepMs.toFixed(2)} ms`,
     `draw calls ${render.calls}   triangles ${render.triangles.toLocaleString('en')}`, `geometries ${memory.geometries}   textures ${memory.textures}`,
-    `position ${p.x.toFixed(2)}  ${p.y.toFixed(2)}  ${p.z.toFixed(2)}`, `state ${mode.player.state}   vertical ${mode.player.velocity.y.toFixed(2)} m/s`, mode.live && room.link ? `network delay ${Math.round(room.link.ping ?? 0)} ms, ${room.link.direct ? 'direct' : 'through the server'}   shown ${Math.round(mode.online.puppet.delay)} ms late` : 'network delay: offline'];
+    `position ${p.x.toFixed(2)}  ${p.y.toFixed(2)}  ${p.z.toFixed(2)}`, `state ${mode.player.state}   vertical ${mode.player.velocity.y.toFixed(2)} m/s`, mode.live && room.link ? `network delay ${Math.round(room.link.ping ?? 0)} ms, ${room.link.direct ? 'direct' : 'through the server'}   shown ${Math.round(mode.online.late)} ms late` : 'network delay: offline'];
 }

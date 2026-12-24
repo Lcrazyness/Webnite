@@ -8,10 +8,13 @@ import { emptyCommand } from '../../shared/rules/player.js';
 import { freshProfile } from '../../shared/rules/profile.js';
 import { Simulation, STEP } from '../../shared/sim/simulation.js';
 import { testGrounds } from '../../shared/world/grounds.js';
+import { initNav, Nav } from '../../shared/ai/nav.js';
 import { initPhysics } from '../../shared/world/physics.js';
-import { yard } from '../../shared/world/yard.js';
+import { CENTER, HALF, yard } from '../../shared/world/yard.js';
 import { OnlineDuel } from '../../src/net/duel.js';
 import { Link } from '../../src/net/link.js';
+import { cleanSaying, Pace, PHRASES } from '../../src/net/chat.js';
+import { cleanPlan, cleanRoster, rosterOf, sizeOf } from '../../src/net/plan.js';
 import { pack, unpack } from '../../src/net/puppet.js';
 
 const pause = (ms) => new Promise((done) => setTimeout(done, ms));
@@ -30,16 +33,52 @@ describe('the room server', () => {
   }
   const pair = async (s) => { const a = s.link({ make: true }); await until(() => a.code); const b = s.link({ code: a.code.toLowerCase() }); await until(() => a.has('joined') && b.code); return [a, b]; };
 
-  test('two players meet by code, and a third is turned away', async () => {
+  test('four players meet by code, talk to one or all, and a fifth is turned away', async () => {
     const s = await serve(), [a, b] = await pair(s);
     expect(a.code).toMatch(new RegExp(`^[A-Z2-9]{${LENGTH}}$`));
     expect([a.seat, b.seat]).toEqual([0, 1]);
     a.send('hi', 1); b.send('hi', 2); b.state([5, 6]);
     await until(() => a.has('event') && b.has('event') && a.has('state'));
-    expect(a.heard.find(([w]) => w === 'state')[1]).toEqual([1, 5, 6]);
-    const c = s.link({ code: a.code }), d = s.link({ code: 'ZZZZZ' }), e = s.link({ code: a.code, version: '2' });
-    await until(() => c.ended && d.ended && e.ended);
-    expect([c, d].map((l) => l.heard.at(-1))).toEqual([['refused', 'full'], ['refused', 'missing']]);
+    expect(a.heard.find(([w]) => w === 'state')[1]).toEqual({ seat: 1, list: [5, 6] });
+    const c = s.link({ code: a.code }); await until(() => c.code);
+    const d = s.link({ code: a.code }); await until(() => d.code && a.lines.size === 3);
+    d.send('only', 'b', 1); d.send('every', 'one');
+    await until(() => [a, b, c].every((l) => l.events().includes('one')));
+    expect(b.events()).toContain('b'); expect([...a.events(), ...c.events()]).not.toContain('b');
+    const e = s.link({ code: a.code }), f = s.link({ code: 'ZZZZZ' }), g = s.link({ code: a.code, version: '2' });
+    await until(() => e.ended && f.ended && g.ended);
+    expect([e, f, g].map((l) => l.heard.at(-1))).toEqual([['refused', 'full'], ['refused', 'missing'], ['refused', 'version']]);
+  });
+
+  test('two pairs that search find each other, and part again', async () => {
+    const s = await serve(), [a, b] = await pair(s), [c, d] = await pair(s), all = [a, b, c, d];
+    b.ask({ t: 'find', on: true }); // Only the one who made the room decides.
+    a.ask({ t: 'find', on: true });
+    await until(() => b.has('finding'));
+    expect(a.has('matched')).toBe(false);
+    c.ask({ t: 'find', on: true });
+    await until(() => all.every((l) => l.has('matched')));
+    expect(all.map((l) => l.pair.first)).toEqual([true, true, false, false]);
+    expect(all.map((l) => [...l.lines.keys()].sort())).toEqual([[1, 4, 5], [0, 4, 5], [1, 4, 5], [0, 4, 5]]);
+    a.send('x', 'far', 5); c.send('x', 'back', 4);
+    await until(() => d.events().includes('far') && a.events().includes('back'));
+    expect(d.heard.find(([w]) => w === 'event')[1].seat).toBe(4);
+    const late = s.link({ code: a.code }); await until(() => late.ended);
+    expect(late.heard.at(-1)).toEqual(['refused', 'playing']);
+    a.ask({ t: 'part' });
+    await until(() => all.every((l) => l.has('parted')));
+    expect(all.map((l) => l.lines.size)).toEqual([1, 1, 1, 1]);
+  });
+
+  test('a search stops when a player drops, and needs exactly two', async () => {
+    const s = await serve(), [a, b] = await pair(s), lone = s.link({ make: true });
+    await until(() => lone.code);
+    lone.ask({ t: 'find', on: true }); a.ask({ t: 'find', on: true });
+    await until(() => a.has('finding'));
+    b.ws.close();
+    await until(() => a.heard.filter(([w]) => w === 'finding').length === 2);
+    expect(a.heard.filter(([w]) => w === 'finding').at(-1)[1].on).toBe(false);
+    expect(a.has('matched')).toBe(false); expect(lone.has('finding')).toBe(false);
   });
 
   test('a dropped player comes back and misses nothing', async () => {
@@ -49,7 +88,7 @@ describe('the room server', () => {
     for (let i = 0; i < 5; i++) a.send('n', i);
     await until(() => b.has('up') && b.events().length === 5);
     a.send('n', 5); b.send('m', 'x');
-    await until(() => b.events().length === 6 && a.events().length === 1 && !a.waiting.length);
+    await until(() => b.events().length === 6 && a.events().length === 1 && !a.lines.get(1).waiting.length);
     expect(b.events()).toEqual([0, 1, 2, 3, 4, 5]);
   });
 
@@ -78,34 +117,58 @@ describe('the room server', () => {
   });
 });
 
-describe('an online duel', () => {
-  beforeAll(initPhysics);
+describe('plans and chat', () => {
+  test('sides hold four, people push bots out, and bad rosters are refused', () => {
+    let plan = cleanPlan({ gun: 'x', rounds: 10, sides: { 0: 0, 9: 1 }, bots: Array(20).fill({ side: 1, skill: 'q' }) });
+    expect(plan).toMatchObject({ gun: 'rivet', rounds: 10, sides: { 0: 0 } });
+    expect(plan.bots).toHaveLength(4);
+    expect(sizeOf(plan)).toBe('1 v 4');
+    plan = cleanPlan({ ...plan, sides: { 0: 0, 1: 1 } });
+    expect([plan.bots.length, sizeOf(plan)]).toEqual([3, '1 v 4']);
+    expect(cleanRoster(rosterOf(plan))).toHaveLength(5);
+    expect(cleanRoster([{ seat: 0, side: 0 }, { seat: 4, side: 1 }], true)).toEqual([{ seat: 4, side: 0 }, { seat: 0, side: 1 }]);
+    for (const bad of [null, [], [{ seat: 0, side: 0 }], [{ seat: 0, side: 0 }, { seat: 0, side: 1 }], [{ seat: 0, side: 0 }, { seat: 1, side: 0 }], [{ seat: 0, side: 0 }, { seat: 1.5, side: 1 }]]) expect(cleanRoster(bad)).toBe(null);
+  });
 
-  /** Two games, each with its own world, and a line between them that takes `ms` each way. */
-  function table({ ms = 60, rounds = 1, gun = 'rivet' } = {}) {
+  test('strangers cannot send words of their own, and nobody can flood', () => {
+    expect(cleanSaying({ text: ' hi\u202e\n there ' }, false)).toEqual({ text: 'hi there' });
+    expect(cleanSaying({ text: 'hi' }, true)).toBe(null);
+    expect(cleanSaying({ phrase: 0 }, true)).toEqual({ text: PHRASES[0] });
+    for (const bad of [null, 5, {}, { phrase: 99 }, { phrase: 'length' }, { emote: 'nope' }, { text: {} }]) expect(cleanSaying(bad, false)).toBe(null);
+    const pace = new Pace();
+    expect(Array.from({ length: 8 }, () => pace.ok(1000)).filter(Boolean)).toHaveLength(6);
+    expect(pace.ok(7000)).toBe(true);
+  });
+});
+
+describe('an online duel', () => {
+  beforeAll(async () => { await initPhysics(); await initNav(); });
+
+  /** One game for each person, each with its own world, and lines between them that take `ms` each way. `sides` is who plays where. */
+  function table({ ms = 60, rounds = 1, gun = 'rivet', sides = [0, 1], bots = [] } = {}) {
     let now = 0;
-    const flying = [], games = [0, 1].map((seat) => {
+    const flying = [], stopped = [], games = sides.map((_, seat) => {
       const sim = new Simulation(testGrounds, 5 + seat), command = emptyCommand();
-      const you = sim.add('you', yard.spawns[0], () => (online.frozen ? emptyCommand() : command)), foe = sim.add('friend', yard.spawns[1], () => null);
-      sim.arm(you); sim.arm(foe);
-      const post = (kind, d, late = 0) => flying.push({ at: now + ms + late, to: 1 - seat, kind, d: structuredClone(d) });
-      let n = 0;
-      const room = { host: seat === 0, ready: true, mate: { name: `P${1 - seat}` }, match: null, app: {}, link: { send: (k, d) => post('event', [k, d]), state: (list) => post('state', [++n, ...list], Math.random() * 20) } };
-      const game = { sim, you, foe, command, room, results: [], records: [], log: [] };
-      const online = game.online = new OnlineDuel({ sim, you: { player: you }, foe: { player: foe }, room, hud: { banner() {}, say() {} }, now: () => now + seat * 98765, profile: freshProfile, save() {}, record: (r) => game.records.push(r) });
+      const you = sim.add('you', yard.spawns[0], () => (online.frozen ? emptyCommand() : command));
+      sim.arm(you);
+      const post = (kind, d, to = null, late = 0) => sides.forEach((_s, other) => { if (other !== seat && (to === null || to === other)) flying.push({ at: now + ms + late, to: other, from: seat, kind, d: structuredClone(d) }); });
+      const room = { open: true, judge: 0, judging: seat === 0, seat, match: null, finished() {}, app: { stopped: (why) => { stopped.push([seat, why]); online.stop(); } }, link: { send: (k, d, to) => post('event', [k, d], to), shout: (k, d) => post('shout', [k, d]), state: (list) => post('state', [list], null, Math.random() * 20) } };
+      const game = { seat, sim, you, command, room, results: [], records: [], log: [], get foe() { return online.rivals[0].player; } };
+      const add = (n) => { const p = sim.add(`online${n}`, yard.spawns[1], () => null); sim.arm(p); return { player: p }; };
+      const online = game.online = new OnlineDuel({ sim, you: { player: you }, add, nav: bots.length || sides.length > 2 ? new Nav(yard, CENTER, HALF) : null, room, hud: { banner() {}, say() {} }, now: () => now + seat * 98765, profile: freshProfile, save() {}, record: (r) => game.records.push(r) });
       online.onDone = (r) => game.results.push(r);
       for (const e of ['roundReady', 'roundStarted', 'roundOver', 'weaponFired', 'playerHurt', 'playerFell', 'playerJumped']) sim.events.on(e, (d) => game.log.push([e, d]));
       return game;
     });
     const step = () => {
       now += STEP * 1000;
-      for (const m of flying.filter((f) => f.at <= now)) { flying.splice(flying.indexOf(m), 1); const { match } = games[m.to].room; if (m.kind === 'event') match?.event(...m.d); else match?.state(m.d); }
+      for (const m of flying.filter((f) => f.at <= now)) { flying.splice(flying.indexOf(m), 1); games[m.to].room.match?.[m.kind](...m.d, m.from); }
       for (const g of games) { g.online.before(); g.sim.step(); g.online.step(); }
     };
     const run = (seconds, each) => { for (let i = 0; i < seconds / STEP; i++) { each?.(); step(); } };
-    const start = (id = 1) => { for (const g of games) g.online.start({ gun, rounds, seconds: 90 }, id); };
+    const start = (id = 1) => { for (const g of games) g.online.start({ gun, rounds, seconds: 90, id, fighters: [...sides.map((side, seat) => ({ seat, side, name: `P${seat}`, mine: seat === g.seat })), ...bots.map((b) => ({ seat: -1, bot: true, skill: 'normal', who: 'wren', ...b }))] }); };
     start();
-    return { games, run, start, count: (i, e) => games[i].log.filter(([x]) => x === e).length };
+    return { games, run, start, stopped, count: (i, e) => games[i].log.filter(([x]) => x === e).length };
   }
   const aim = (g) => { const p = g.foe.position; g.command.shootAt = { x: p.x, y: p.y + 1, z: p.z }; const q = g.you.position; g.command.yaw = Math.atan2(p.x - q.x, p.z - q.z); };
   /** Stand them on open ground, facing each other. */
@@ -175,8 +238,8 @@ describe('an online duel', () => {
     t.run(2.5);
     expect(b.you.health.now).toBeLessThan(100);
     expect(a.foe.health.now).toBe(b.you.health.now);
-    const full = a.you.health.share, hit = (amount) => a.online.event('hit', { m: a.online.mark, amount, head: false });
-    hit(9999); hit(-5); hit('x'); a.online.event('hit', { m: 7, amount: 10 });
+    const full = a.you.health.share, hit = (amount) => a.online.event('hit', { m: a.online.mark, i: 0, amount, head: false }, 1);
+    hit(9999); hit(-5); hit('x'); a.online.event('hit', { m: 7, i: 0, amount: 10 }, 1); a.online.event('hit', { m: a.online.mark, i: 1, amount: 10 }, 1); a.online.event('hit', { m: a.online.mark, i: 0, amount: 10 }, 3);
     expect(a.you.health.share).toBe(full);
     for (let i = 0; i < 50; i++) hit(1); // Far faster than the gun fires.
     expect((full - a.you.health.share) * 200).toBeLessThan(6);
@@ -185,7 +248,50 @@ describe('an online duel', () => {
   test('strange messages never break a match', () => {
     const t = table(), [a, b] = t.games;
     t.run(5);
-    for (const g of [a, b]) for (const k of ['shot', 'do', 'hit', 'hurt', 'ouch', 'roundReady', 'roundOver', 'roundStarted', 'nonsense', 'loaded']) for (const d of [null, 5, {}, { m: g.online.mark }, { m: g.online.mark, r: [[null], 5, [[1, 2, 'x']]], e: 'playerLanded', height: 'x' }]) expect(() => g.online.event(k, d)).not.toThrow();
+    for (const g of [a, b]) for (const k of ['shot', 'do', 'hit', 'hurt', 'ouch', 'roundReady', 'roundOver', 'roundStarted', 'nonsense', 'loaded', 'over', 'emote']) for (const d of [null, 5, {}, { m: g.online.mark }, { m: g.online.mark, r: [[null], 5, [[1, 2, 'x']]], e: 'playerLanded', height: 'x' }]) expect(() => { g.online.event(k, d, 1 - g.seat); g.online.shout(k, d, 1 - g.seat); }).not.toThrow();
+    for (const l of [[], [null], [[9, 1]], [[0]], ['x']]) expect(() => a.online.state(l, 1)).not.toThrow();
     expect(() => t.run(1)).not.toThrow();
+  });
+
+  test('two against two: teammates cannot be hurt, and all four agree on the score', () => {
+    const t = table({ sides: [0, 1, 0, 1], rounds: 1 }), [a, b, c, d] = t.games;
+    t.run(6);
+    expect(t.games.map((g) => g.online.duel.phase)).toEqual(Array(4).fill('fight'));
+    expect(c.online.mates.map((m) => m.label)).toEqual(['P0']);
+    expect(b.online.rivals.map((r) => r.name)).toEqual(['P0', 'P2']);
+    a.online.event('hit', { m: a.online.mark, i: 0, amount: 20 }, 2);
+    expect(a.you.health.now).toBe(100);
+    const kill = (g, i) => { let guard = 0; while (g.online.cast[i].player.alive) { g.online.cast[i].player.hurt(20, { from: g.you }); t.run(0.3); if (++guard > 40) throw new Error('Never fell'); } };
+    kill(d, 0);
+    expect(t.games.map((g) => [g.online.cast[0].player.alive, g.online.duel.phase])).toEqual(Array(4).fill([false, 'fight']));
+    kill(b, 2);
+    t.run(8);
+    expect(t.games.map((g) => [g.results[0]?.won, g.results[0]?.score, g.results[0]?.sides])).toEqual([[false, [0, 1], [2, 2]], [true, [1, 0], [2, 2]], [false, [0, 1], [2, 2]], [true, [1, 0], [2, 2]]]);
+    expect([b.records[0].elims, d.records[0].elims]).toEqual([1, 1]);
+  });
+
+  test('two friends against a bot see the same bot, and it fights', () => {
+    const t = table({ sides: [0, 0], bots: [{ side: 1, skill: 'hard' }] }), [a, b] = t.games;
+    t.run(5);
+    const from = { ...a.online.cast[2].player.position };
+    let moved = 0, apart = 0;
+    t.run(12, () => { const p = a.online.cast[2].player.position, q = b.online.cast[2].player.position; if (a.online.duel.phase !== 'fight') return; moved = Math.max(moved, Math.hypot(p.x - from.x, p.z - from.z)); apart = Math.max(apart, Math.hypot(p.x - q.x, p.z - q.z)); });
+    expect(moved).toBeGreaterThan(2);
+    expect(apart).toBeLessThan(3);
+    expect(t.count(1, 'weaponFired')).toBeGreaterThan(0);
+    expect(b.you.health.now).toBe(a.online.cast[1].player.health.now);
+  });
+
+  test('when one of a team leaves a bot plays on, and when the last one leaves the match stops', () => {
+    const t = table({ sides: [0, 1, 1] }), [a, b, c] = t.games;
+    t.run(5);
+    c.room.match = null; c.online.stop(); a.online.gone(2); b.online.gone(2);
+    t.run(1);
+    expect(a.online.cast[2]).toMatchObject({ human: false, owner: 0 });
+    expect(b.online.cast[2]).toMatchObject({ human: false, owner: 0, name: 'P2 (bot)' });
+    expect(t.stopped).toEqual([]);
+    a.online.gone(1);
+    expect(t.stopped).toEqual([[0, 'P1 left the match.']]);
+    expect(a.records).toEqual([]);
   });
 });
