@@ -1,6 +1,6 @@
 {
   "name": "webnite-rooms",
-  "version": "2.0.0",
+  "version": "3.0.0",
   "private": true,
   "type": "module",
   "description": "Introduces WEBNITE players by a short code, matches teams of two, and passes their messages along.",

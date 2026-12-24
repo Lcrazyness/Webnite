@@ -142,6 +142,10 @@ export class Link {
     if (far.length === this.lines.size) this.relay(`>*${text}`); else for (const l of far) l.relay(text);
   }
 
+  /** The same two, for one seat only. */
+  stateTo(seat, list) { const l = this.lines.get(seat); if (!l) return; const text = `S${JSON.stringify([++this.states, ...list])}`; if (l.direct) l.straight(text); else if (l.here && (this.ws?.bufferedAmount ?? 0) < 20000) l.relay(text); }
+  shoutTo(seat, k, d) { const l = this.lines.get(seat); if (l?.here && (this.ws?.bufferedAmount ?? 0) < 20000) l.relay(`V${JSON.stringify({ k, d })}`); }
+
   /** The slowest answer among the others, in milliseconds. */
   get ping() { return Math.max(0, ...[...this.lines.values()].map((l) => l.ping ?? 0)); }
   /** True while no update needs the server. */

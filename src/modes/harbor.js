@@ -23,7 +23,6 @@ import { Effects } from '../render/effects.js';
 import { buildRoom } from '../render/room.js';
 import { SALVAGERS } from '../render/salvager.js';
 import { Water } from '../render/water.js';
-import { MatchChat } from '../ui/chat.js';
 import { Hud } from '../ui/hud.js';
 import { hideResult, showResult } from '../ui/result.js';
 
@@ -74,7 +73,7 @@ export class HarborMode {
       addBot: () => { const n = this.actors.length, p = sim.add(`bot${n}`, yard.spawns[1], () => null); sim.arm(p); const a = new Actor(p, this.#others()[n % 3], n + 9); this.actors.push(a); this.root.add(a.salvager.model, a.line.group); return a; } });
     // Everyone in an online duel sits in a seat of their own, moved by another computer or by a bot.
     const add = (n) => { const p = sim.add(`online${n}`, yard.spawns[1], () => null); sim.arm(p); const a = new Actor(p, this.#others()[n % 3], n + 20); this.actors.push(a); this.root.add(a.salvager.model, a.line.group); return a; };
-    this.chat = new MatchChat(app.room, { opened: (on) => { if (app.playing && !app.paused && !app.held) input.freeze(on); }, emote: (id) => this.online.emote(id) });
+    this.chat = app.chat;
     this.online = new OnlineDuel({ sim, you, add, nav: duels.nav, room: app.room, hud, nameOf: (who) => SALVAGERS[who], dress: (a, f) => { const theirs = f.worn ? kitOf(f.worn) : { who: f.who }; a.wear(theirs.who, theirs); }, profile: () => store.profile, save: (progress) => store.set({ ...store.profile, progress }), record: (r) => store.set(finishDuel(store.profile, r)) });
     listen({ sim, player, actors: this.actors, follow, hud, water, effects, mode: this });
     this.online.onDone = duels.onDone = (result) => { app.hold(); this.chat.show(false); $('hud').hidden = true; this.found = !!result.found; showResult(result); this.#asked(); };
@@ -126,6 +125,8 @@ export class HarborMode {
     this.root.visible = true;
   }
 
+  /** You chose an emote in the chat. */
+  emoted(id) { this.online.emote(id); }
   /** The chat is the one panel here. */
   get panel() { return this.chat.on ? 'chat' : null; }
   open(panel) { this.chat.open(panel === 'chat'); }

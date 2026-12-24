@@ -57,6 +57,7 @@ export class Vehicles {
 
   enter(p, v) {
     if (v.broken || v.riders.length >= v.rules.seats.length || v.riders.some((o) => o.team !== p.team)) return false;
+    v.far = null;
     if (p.vehicle) this.leave(p);
     this.#sit(p, v);
     // Bot teammates close by hop in when a person drives.
@@ -67,8 +68,9 @@ export class Vehicles {
   #sit(p, v) { this.match.stopUsing(p); p.vehicle = v; p.state = 'ride'; p.climb = null; p.crouched = p.aiming = p.sprinting = false; p.emote = null; v.riders.push(p); this.#seat(v); }
 
   leave(p, throwUp = 0) {
-    const v = p.vehicle;
+    const v = p.vehicle, { match } = this;
     if (!v) return;
+    if (match.asks && p === match.me) { p.leftAt = match.time; match.asks('leave', null); }
     const driver = v.riders[0] === p;
     v.riders.splice(v.riders.indexOf(p), 1); p.vehicle = null;
     if (p.alive && !p.knocked) {
@@ -84,9 +86,14 @@ export class Vehicles {
 
   hurt(v, amount, by) {
     if (v.broken) return;
+    const { asks, me } = this.match;
+    if (asks) { if (by !== me && v.riders[0] !== me) return; asks('thing', ['v', this.all.indexOf(v), amount, by === me ? 1 : 0]); v.hp = Math.max(1, v.hp - amount); this.match.events.emit('thingHurt', { thing: v, by }); return; }
     v.hp -= amount; v.lastBy = by ?? v.lastBy;
     this.match.events.emit('thingHurt', { thing: v, by });
-    if (v.hp > 0) return;
+    if (v.hp <= 0) this.wreck(v);
+  }
+  wreck(v) {
+    if (v.broken) return;
     v.broken = true; v.hp = 0;
     for (const p of [...v.riders]) this.leave(p, 1);
     const { sim: { world }, owners } = this.match;
@@ -95,11 +102,30 @@ export class Vehicles {
     if (v.lastBy) this.match.explode(v.x, v.y + 0.6, v.z, 4, 55, 120, v.lastBy);
   }
 
+  /** Online: the host says who sits where. */
+  seats(v, riders) {
+    const { match } = this;
+    if (v.broken) return;
+    for (const p of [...v.riders]) if (!riders.includes(p)) { if (p === match.me) { const { asks } = match; match.asks = null; this.leave(p); match.asks = asks; } else { v.riders.splice(v.riders.indexOf(p), 1); p.vehicle = null; if (!p.knocked && !p.out) p.state = 'air'; match.events.emit('vehicleLeft', { player: p, vehicle: v }); } }
+    for (const p of riders) if (p.vehicle !== v && !p.out && !(p === match.me && match.time - (p.leftAt ?? -9) < 1)) { if (p.vehicle) p.vehicle.riders.splice(p.vehicle.riders.indexOf(p), 1); this.#sit(p, v); match.events.emit('vehicleEntered', { player: p, vehicle: v }); }
+    v.riders.sort((a, b) => riders.indexOf(a) - riders.indexOf(b));
+  }
+  /** Driven on another computer? */
+  away(v) { const d = v.riders[0], { asks, me } = this.match; return asks ? d !== me : d?.remote !== undefined; }
+  #follow(v, dt) {
+    const f = v.far;
+    if (!f) return;
+    f.age += dt;
+    const over = Math.min(f.age, 0.4), s = Math.sin(f.yaw), c = Math.cos(f.yaw), x = f.x + s * f.speed * over, z = f.z + c * f.speed * over, k = Math.hypot(x - v.x, z - v.z) > 12 ? 1 : Math.min(1, 9 * dt);
+    v.x += (x - v.x) * k + (k < 1 ? s * f.speed * dt * (1 - k) : 0); v.z += (z - v.z) * k + (k < 1 ? c * f.speed * dt * (1 - k) : 0); v.y += (f.y - v.y) * k; v.yaw += angleTo(v.yaw, f.yaw) * k; v.pitch += (f.pitch - v.pitch) * k; v.roll += (f.roll - v.roll) * k; v.speed = f.speed; v.steer = f.steer;
+  }
+
   /** @param {(p: object) => object} commandOf the driver's command this step */
   step(dt, commandOf) {
     for (const v of this.all) {
       if (v.broken) continue;
       const l = v.last ??= {}; l.x = v.x; l.y = v.y; l.z = v.z; l.pitch = v.pitch; l.yaw = v.yaw; l.roll = v.roll;
+      if (this.away(v)) { if (!v.riders.length && !(v.far?.age < 2)) continue; this.#follow(v, dt); this.#place(v); this.#seat(v); v.still = false; continue; }
       const driver = v.riders[0], cmd = driver ? commandOf(driver) : IDLE;
       if (!driver && Math.abs(v.speed) < 0.05 && v.still) continue;
       this.#drive(v, cmd, dt);

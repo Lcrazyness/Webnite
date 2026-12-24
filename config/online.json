@@ -1,9 +1,10 @@
 {
   "server": "wss://webnite-lcrazyness.onrender.com/online",
   "stun": ["stun:stun.l.google.com:19302"],
-  "protocol": 2,
+  "protocol": 3,
   "statesPerSecond": 30,
   "crowdStatesPerSecond": 20,
+  "royaleStatesPerSecond": 12,
   "delayMs": 50,
   "mostDelayMs": 250,
   "guessMs": 150

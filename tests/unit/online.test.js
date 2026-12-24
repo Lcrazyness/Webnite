@@ -14,7 +14,7 @@ import { CENTER, HALF, yard } from '../../shared/world/yard.js';
 import { OnlineDuel } from '../../src/net/duel.js';
 import { Link } from '../../src/net/link.js';
 import { cleanSaying, Pace, PHRASES } from '../../src/net/chat.js';
-import { cleanPlan, cleanRoster, rosterOf, sizeOf } from '../../src/net/plan.js';
+import { cleanPlan, cleanRoster, cleanSquads, freshPlan, islandProblem, placesOf, rosterOf, seatIn, sizeOf } from '../../src/net/plan.js';
 import { pack, unpack } from '../../src/net/puppet.js';
 
 const pause = (ms) => new Promise((done) => setTimeout(done, ms));
@@ -48,6 +48,17 @@ describe('the room server', () => {
     const e = s.link({ code: a.code }), f = s.link({ code: 'ZZZZZ' }), g = s.link({ code: a.code, version: '2' });
     await until(() => e.ended && f.ended && g.ended);
     expect([e, f, g].map((l) => l.heard.at(-1))).toEqual([['refused', 'full'], ['refused', 'missing'], ['refused', 'version']]);
+  });
+
+  test('squads of any size find each other, but never a pair that wants a duel', async () => {
+    const s = await serve(), [a, b] = await pair(s), c = s.link({ make: true }), [d] = await pair(s);
+    await until(() => c.code);
+    d.ask({ t: 'find', on: true, kind: 'duel' }); await until(() => d.has('finding'));
+    a.ask({ t: 'find', on: true, kind: 'royale' }); await until(() => a.has('finding'));
+    c.ask({ t: 'find', on: true, kind: 'royale' });
+    await until(() => [a, b, c].every((l) => l.has('matched')));
+    expect(a.pair.first).toBe(true); expect([...c.lines.keys()].sort()).toEqual([4, 5]);
+    expect(d.has('matched')).toBe(false);
   });
 
   test('two pairs that search find each other, and part again', async () => {
@@ -128,6 +139,23 @@ describe('plans and chat', () => {
     expect(cleanRoster(rosterOf(plan))).toHaveLength(5);
     expect(cleanRoster([{ seat: 0, side: 0 }, { seat: 4, side: 1 }], true)).toEqual([{ seat: 4, side: 0 }, { seat: 0, side: 1 }]);
     for (const bad of [null, [], [{ seat: 0, side: 0 }], [{ seat: 0, side: 0 }, { seat: 0, side: 1 }], [{ seat: 0, side: 0 }, { seat: 1, side: 0 }], [{ seat: 0, side: 0 }, { seat: 1.5, side: 1 }]]) expect(cleanRoster(bad)).toBe(null);
+  });
+
+  test('squads on the island: who fits, who gets which place, and nothing invented', () => {
+    let plan = freshPlan();
+    expect(plan).toMatchObject({ kind: 'royale', mode: 'squads', players: 100 });
+    for (const seat of [1, 2, 3]) plan = seatIn(plan, seat);
+    expect(Object.values(plan.sides)).toEqual([0, 0, 0, 0]);
+    expect(islandProblem(plan)).toBe('');
+    expect(islandProblem({ ...plan, mode: 'duos' })).toContain('Duos takes 2');
+    expect(islandProblem({ ...plan, mode: 'solo' })).toBe('');
+    expect(cleanPlan({ kind: 'royale', mode: 'ranked', players: 1e9, skill: 'constructor' })).toMatchObject({ mode: 'squads', players: 100, skill: 'normal' });
+    const two = [{ seat: 0, side: 0 }, { seat: 2, side: 1 }, { seat: 1, side: 0 }];
+    expect([...placesOf(two, 'squads')]).toEqual([[0, 0], [4, 1], [1, 2]]);
+    expect([...placesOf(two, 'solo')]).toEqual([[0, 0], [1, 1], [2, 2]]);
+    expect(cleanSquads(two, true, 'squads').map((r) => r.seat)).toEqual([4, 6, 5]);
+    expect(cleanSquads([{ seat: 0, side: 0 }], false, 'squads')).toHaveLength(1);
+    for (const bad of [null, [], [{ seat: 9, side: 0 }], [{ seat: 'a', side: 0 }], [{ seat: 0, side: 2 }], [two[0], two[0]], [0, 1, 2].map((seat) => ({ seat, side: 0 }))]) expect(cleanSquads(bad, false, 'duos')).toBe(null);
   });
 
   test('strangers cannot send words of their own, and nobody can flood', () => {

@@ -33,8 +33,8 @@ export class Bot {
     this.target = this.#chooseLanding();
   }
 
-  /** The person this bot plays for, while they are still in. */
-  get boss() { const { match, player } = this; if (match.mode.team < 2) return null; const o = this.human ??= match.players.find((p) => !p.brain && p.team === player.team) ?? false; return o && !o.out ? o : null; }
+  /** The person this bot plays for: the first on its team who is still in. */
+  get boss() { const { match, player } = this; if (match.mode.team < 2) return null; return (this.team ??= match.players.filter((p) => p !== player && p.team === player.team)).find((p) => !p.brain && !p.out) ?? null; }
   /** Which of the teammates I am, so we do not all do the same thing or stand in the same spot. */
   get #turn() { return this.match.players.indexOf(this.player) % this.match.mode.team; }
 

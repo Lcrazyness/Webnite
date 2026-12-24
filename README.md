@@ -1,6 +1,6 @@
 # WEBNITE
 
-A battle royale for the browser. You and 99 bots drop from an airship onto an island almost 2 kilometres across, loot, build, drive and fight until one team is left. Battle royale is against bots and runs fully on your computer. Duels can also be played online, up to four friends in a room.
+A battle royale for the browser. You and 99 bots drop from an airship onto an island almost 2 kilometres across, loot, build, drive and fight until one team is left. Alone, it is all against bots and runs fully on your computer. Up to four friends can also play battle royale and duels online in a room.
 
 - **Play now:** open `playable/WEBNITE.html`, or https://lcrazyness.github.io/Webnite/
 - **Modes:** Solo, Duos, Trios, Squads and Ranked Solo, each with a No build switch. Duels, custom duels with teams you build yourself, and free practice are there too.
@@ -19,7 +19,7 @@ Open the address it prints. `npm run build` writes static files to `dist/`. `npm
 
 ## Play with friends
 
-Press Friends in the lobby. One of you makes a room and gets a five-character code; up to three others type it on the same website. Choose sides, add bots, or let two of you search for another pair. Enter opens the chat during a match and B your emotes. Any mix of Chromebooks and PCs works, with nothing to install. The faster computer should make the room, and slow ones should turn on Low detail there.
+Press Friends in the lobby. One of you makes a room and gets a five-character code; up to three others type it on the same website. Then pick battle royale (one squad together, or squad against squad, with bots filling the island) or a duel (choose sides, add bots), or search for another team. Enter opens the chat during a match and B your emotes. Any mix of Chromebooks and PCs works, with nothing to install. The faster computer should make the room, and slow ones should turn on Low detail there.
 
 The room server introduces the players and passes their messages along. It sleeps after 15 quiet minutes, so the first room of the day can take about a minute.
 
@@ -57,8 +57,8 @@ Set `CHROMIUM_PATH` to use a browser you already have.
 | Folder | Holds |
 |---|---|
 | `shared/` | Game rules, collision and level data. No rendering, so a server can run it |
-| `server/` | The room server for online duels |
-| `src/net/` | Rooms, chat, the connection between players, and online duels |
+| `server/` | The room server for online play |
+| `src/net/` | Rooms, chat, the connection between players, online duels and online battle royale |
 | `src/` | Rendering, input, camera and menus |
 | `config/` | Every tuning number for movement, combat, bots, ranks and the camera |
 | `tools/blender/` | Python scripts that build the character models |

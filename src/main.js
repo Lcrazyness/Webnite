@@ -20,6 +20,7 @@ import { loadSalvager, SALVAGERS } from './render/salvager.js';
 import { Stage } from './render/stage.js';
 import { setupThumbs } from './render/thumbs.js';
 import { Water } from './render/water.js';
+import { MatchChat } from './ui/chat.js';
 import { ask, curtain, liftCurtain } from './ui/dialog.js';
 import { $, h } from './ui/dom.js';
 import { Lobby, MODES } from './ui/lobby.js';
@@ -39,6 +40,7 @@ class App {
     this.touch = new TouchControls({ input: this.input, act: (a) => this.#action(a) });
     this.paused = false; this.sharp = 1;
     this.room = new Room({ start: (plan) => this.launch({ kind: 'online', plan }), stopped: (why) => this.#stopped(why) });
+    this.chat = new MatchChat(this.room, { opened: (on) => { if (this.playing && !this.paused && !this.held) this.input.freeze(on); if (!on) this.mode?.chatClosed?.(); }, emote: (id) => this.mode.emoted?.(id) });
     this.loop = new Loop(STEP, () => this.mode.step(), (dt, alpha) => {
       this.input.pollPad((b) => this.#pad(b)); this.mode?.draw(dt, alpha, this.loop.paused);
       this.touch.update(this.playing && !this.paused && !this.held && !this.launching ? this.mode.touchState : { on: false });
@@ -92,10 +94,11 @@ class App {
     this.input.setActive(true); // Asks for the mouse while the click still counts.
     this.lobby.hide(); $('pause').hidden = true;
     music(false);
-    const name = options.kind === 'royale' ? MODES[options.mode].name : options.kind === 'online' ? (options.plan.fighters.length > 2 ? 'Team duel' : 'Online duel') : options.kind === 'explore' ? 'Free practice' : options.custom ? 'Custom duel' : options.ranked ? 'Ranked duel' : 'Duel';
-    const bar = curtain(name, options.kind === 'royale' ? 'Loading the island and 99 bots' : 'Loading the harbor', itemOf(store.profile.equipped.loading).colors);
+    const island = options.kind === 'royale' || options.plan?.kind === 'royale';
+    const name = options.kind === 'royale' ? MODES[options.mode].name : options.kind === 'online' && island ? `${MODES[options.plan.mode].name} with friends` : options.kind === 'online' ? (options.plan.fighters.length > 2 ? 'Team duel' : 'Online duel') : options.kind === 'explore' ? 'Free practice' : options.custom ? 'Custom duel' : options.ranked ? 'Ranked duel' : 'Duel';
+    const bar = curtain(name, island ? `Loading the island and ${(options.plan?.players ?? 100) - (options.plan?.fighters.length ?? 1)} bots` : 'Loading the harbor', itemOf(store.profile.equipped.loading).colors);
     bar(0.3); await breathe(); await breathe();
-    if (options.kind === 'royale') this.#enter(this.royale, options); else { this.harbor ??= new HarborMode(this); this.#enter(this.harbor, options); }
+    if (island) this.#enter(this.royale, options); else { this.harbor ??= new HarborMode(this); this.#enter(this.harbor, options); }
     bar(0.8); await breathe();
     this.mode.draw(STEP, 1, true); // Upload everything before the picture lifts.
     bar(1); await breathe();
@@ -110,11 +113,12 @@ class App {
 
   /** An online match ended because someone left or the connection went. */
   #stopped(why) {
-    this.harbor.online.stop(); this.room.finished();
     if (this.launching) { setTimeout(() => this.#stopped(why), 200); return; }
+    this.harbor?.online.stop(); this.room.finished();
     if (!this.playing || this.options.kind !== 'online') return;
+    const kept = this.mode === this.royale && this.royale.counts;
     this.toLobby('friends');
-    ask({ title: 'The match ended', text: `${why} Nothing was recorded.`, yes: 'OK', no: null });
+    ask({ title: 'The match ended', text: `${why} ${kept ? 'What you did until then counts.' : 'Nothing was recorded.'}`, yes: 'OK', no: null });
   }
 
   toLobby(page = 'play') {

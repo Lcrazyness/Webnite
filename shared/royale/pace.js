@@ -8,7 +8,7 @@ import { STEP } from '../sim/simulation.js';
 const { nearMeters, nearMost, coarseSteps, hearMeters } = royale.bots, { speed } = movement;
 
 export class Pace {
-  constructor(match) { this.match = match; this.focus = null; this.full = new Set(); this.noises = []; this.temper = 0; }
+  constructor(match) { this.match = match; this.focus = null; /** Online: the other people, or whom they watch. */ this.others = []; this.full = new Set(); this.noises = []; this.temper = 0; }
 
   /** How keen bots are to fight each other, 0 to 1, so a match lasts as long as its storm. How they treat people never changes. */
   #mood() {
@@ -28,10 +28,12 @@ export class Pace {
     const { match } = this, ticks = match.sim.ticks;
     if (ticks % 20 === 0) { this.#choose(); this.#mood(); }
     const riding = new Map();
-    match.vehicles.step(dt, (p) => { const cmd = p.brain ? IDLE : match.sim.actors.get(p.id).think(p, dt); riding.set(p, cmd); return cmd; });
+    match.vehicles.step(dt, (p) => { const cmd = p.brain || p.remote !== undefined ? IDLE : match.sim.actors.get(p.id).think(p, dt); riding.set(p, cmd); return cmd; });
     let i = 0;
     for (const p of [...match.living]) {
       i++;
+      // Someone on another computer: it moves them. Bleeding is counted here.
+      if (p.remote !== undefined) { p.track?.step(p, dt); if (p.knocked) p.hurt(royale.knock.bleed * dt, { from: p.knockedBy ?? null, pierce: true, how: 'bled out' }); continue; }
       if (p.aboard) { if (p.brain) { if ((ticks + i) % coarseSteps === 0) p.brain.ride(); } else if (match.sim.actors.get(p.id).think(p).jump) match.jump(p); continue; }
       if (p.vehicle) { const cmd = riding.get(p); if (cmd) { p.lookYaw = cmd.yaw; p.pitch = cmd.pitch; p.jumpHeld = cmd.jump; match.act(p, cmd, dt); } continue; }
       if (this.full.has(p)) {
@@ -48,10 +50,10 @@ export class Pace {
   }
 
   #choose() {
-    const { focus, match } = this, at = focus?.position ?? { x: 0, y: 0, z: 0 }, near = [];
-    for (const p of match.living) { if (!p.brain) { this.full.add(p); continue; } const d = Math.hypot(p.position.x - at.x, p.position.z - at.z); if (focus && d < nearMeters + (this.full.has(p) ? 8 : 0) && match.phase !== 'wait') near.push([d, p]); }
+    const { focus, match } = this, eyes = [focus, ...this.others].filter(Boolean).map((p) => p.position), near = [], most = nearMost + 4 * Math.min(4, this.others.length);
+    for (const p of match.living) { if (!p.brain) { this.full.add(p); continue; } const d = Math.min(...eyes.map((at) => Math.hypot(p.position.x - at.x, p.position.z - at.z))); if (d < nearMeters + (this.full.has(p) ? 8 : 0) && match.phase !== 'wait') near.push([d, p]); }
     near.sort((a, b) => a[0] - b[0]);
-    const chosen = new Set(near.slice(0, nearMost).map(([, p]) => p));
+    const chosen = new Set(near.slice(0, most).map(([, p]) => p));
     for (const p of match.players) {
       if (!p.brain || p.out) continue;
       if (chosen.has(p)) { if (!this.full.has(p)) { this.full.add(p); p.body.place(p.position); } } else if (this.full.delete(p)) { p.climb = null; if (['mantle', 'slide', 'swing'].includes(p.state)) p.state = 'ground'; p.crouched = false; p.body.resize(p.position, movement.body.standHeight); }

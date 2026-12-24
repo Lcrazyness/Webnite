@@ -20,7 +20,13 @@ const { tool } = guns;
 
 export class Match {
   /** @param {{mode?: string, seed?: number, players?: number}} options */
-  constructor({ mode = 'solo', seed = 1, players = royale.players, noBuild = false } = {}) {
+  constructor({ mode = 'solo', seed = 1, players = royale.players, noBuild = false, hold = false } = {}) {
+    /** The clock stands still until everyone has loaded. */
+    this.hold = hold;
+    /** Online, on a guest's computer: tells the host what this player wants to do to the world. Only the host changes it. @type {null | ((kind: string, d: any) => void)} */
+    this.asks = null;
+    /** The player this computer moves, online. */
+    this.me = null;
     this.mode = noBuild ? { ...royale.modes[mode], build: false } : royale.modes[mode]; this.modeId = mode; this.seed = seed;
     this.random = createRandom(seed);
     this.island = createIsland();
@@ -36,7 +42,7 @@ export class Match {
     this.storm = new Storm(this.events, this.random, (x, z) => terrain.at(x, z) > 2 && terrain.slope(x, z) < 0.6);
     this.size = players;
     /** @type {object[]} */
-    this.players = []; this.living = [];
+    this.players = []; this.living = []; this.ours = (p) => !this.asks || p === this.me;
     this.rockets = [];
     this.supplies = [];
     this.supplyAt = royale.loot.supplySeconds.slice();
@@ -116,11 +122,23 @@ export class Match {
     // Teammates still knocked go too when nobody is left standing.
     const mates = this.living.filter((o) => o.team === player.team);
     if (mates.length && mates.every((o) => o.knocked)) { for (const o of mates) o.hurt(1e4, { from: o.knockedBy, pierce: true, how: 'team wiped' }); return; }
-    if (mates.length) for (const o of [player, ...(player.cards ?? [])]) this.cards.push({ player: o, team: o.team, x: p.x, y: p.y, z: p.z, until: this.time + royale.reboot.cardSeconds });
+    if (mates.length) for (const o of [player, ...(player.cards ?? [])]) { const card = { player: o, team: o.team, x: p.x, y: p.y, z: p.z, until: this.time + royale.reboot.cardSeconds }; this.cards.push(card); this.events.emit('cardDropped', { card }); }
     player.cards = [];
     if (!mates.length) { const place = this.teamsLeft + 1; for (const o of this.players) if (o.team === player.team) o.score.place = place; this.events.emit('teamOut', { team: player.team, place }); }
     if (this.phase !== 'over' && this.phase !== 'wait' && this.teamsLeft <= 1) this.#finish();
   }
+
+  /** A guest hears from the host that someone is out. */
+  strikeOut(player, by, { how, distance, head }) {
+    if (player.out) return;
+    player.out = true; player.health.now = 0; player.knocked = false; player.state = 'down'; player.climb = null; player.aiming = player.sprinting = false; player.gone = 0;
+    player.body.collider.setEnabled(false);
+    if (by && by !== player) by.score.elims++;
+    this.living.splice(this.living.indexOf(player), 1);
+    player.score.seconds = this.time; player.inventory.spill(); player.weapon.equip(null); player.cards = [];
+    this.events.emit('eliminated', { player, by, how, distance, head, left: this.living.length });
+  }
+  placeTeam(team, place) { for (const o of this.players) if (o.team === team) { o.score.place = place; if (!o.out) o.score.seconds = this.time; } }
 
   #finish() {
     this.phase = 'over';
@@ -154,6 +172,7 @@ export class Match {
 
   take(p, drop) {
     if (!this.canAct(p) || !this.ground.all.has(drop.id)) return false;
+    if (this.asks) { if (drop.asked > this.time || !['gun', 'heal'].includes(drop.item.kind) && !p.inventory.fits(drop.item)) return false; drop.asked = this.time + 1; this.asks('take', drop.id); return true; }
     const { taken, left, slot } = p.inventory.add(drop.item);
     if (!taken) return false;
     this.ground.take(drop);
@@ -163,11 +182,21 @@ export class Match {
     return true;
   }
 
+  /** The host gave a guest something from the floor. */
+  receive(p, item) {
+    const { taken, left, slot } = p.inventory.add(item);
+    if (!taken || left) this.asks('put', { item: left ?? item, out: 0.3, cool: 1 });
+    if (taken) { this.#refresh(p); this.events.emit('pickedUp', { player: p, item, slot }); }
+  }
+
+  /** Put something down in front of a player. */
+  put(p, item, out, cool) { if (this.asks) this.asks('put', { item, out, cool }); else this.#scatter(item, p.position, p.lookYaw, out).cool = this.time + cool; }
+
   dropSlot(p, i) {
     if (!this.canAct(p) || !p.inventory.slots[i]) return;
     const item = p.inventory.remove(i);
     this.stopUsing(p); this.#refresh(p);
-    this.#scatter(item, p.position, p.lookYaw, 1.6).cool = this.time + 1.2;
+    this.put(p, item, 1.6, 1.2);
   }
 
   /** Drop part of a stack of ammo or materials. */
@@ -175,13 +204,14 @@ export class Match {
     const store = kind === 'ammo' ? p.inventory.ammo : p.inventory.mats, n = Math.min(count, store[type]);
     if (!this.canAct(p) || n <= 0) return;
     store[type] -= n;
-    this.#scatter({ kind, type, count: n }, p.position, p.lookYaw, 1.8).cool = this.time + 2;
+    this.put(p, { kind, type, count: n }, 1.8, 2);
   }
 
   swapSlots(p, a, b) { p.inventory.swap(a, b); this.stopUsing(p); this.#refresh(p); }
 
   openChest(p, c) {
     if (!this.canAct(p) || c.open) return;
+    if (this.asks) { this.asks('open', c.id); return; }
     c.open = true;
     p.score.opened++;
     roll(c.kind, this.random).forEach((item, i, all) => this.#scatter(item, c, c.yaw + (i - (all.length - 1) / 2) * 0.5, 1.3));
@@ -190,18 +220,20 @@ export class Match {
 
   /** Bring eliminated teammates back over a tower, under a glider. */
   relaunch(p, tower) {
-    for (const o of p.cards) {
+    for (const o of p.cards) this.comeBack(o, p, tower, [tower.x + (this.random() - 0.5) * 6, tower.y + 58, tower.z + (this.random() - 0.5) * 6], this.random() * 6);
+    p.cards = []; tower.cool = this.time + royale.reboot.coolSeconds;
+  }
+  comeBack(o, p, tower, at, yaw) {
+      if (!o.out) return;
       o.out = false; o.gone = 0; o.cards = [];
-      o.refresh();
+      o.refresh(); o.epoch = ((o.epoch ?? 0) + 1) % 8;
       o.lastHitBy = o.knockedBy = null;
-      o.skydive([tower.x + (this.random() - 0.5) * 6, tower.y + 58, tower.z + (this.random() - 0.5) * 6], this.random() * 6, 0, 0);
+      o.skydive(at, yaw, 0, 0);
       // Bots come back with empty hands and have to find a weapon, as on the first drop.
       if (!o.brain) { o.inventory.add({ kind: 'gun', type: 'pistol', rarity: 1, ammo: 16 }); o.inventory.add({ kind: 'ammo', type: 'light', count: 48 }); }
-      if (o.brain) { o.brain.target = { x: tower.x, z: tower.z }; o.brain.known = o.brain.foe = null; }
+      if (o.brain?.command) { o.brain.target = { x: tower.x, z: tower.z }; o.brain.known = o.brain.foe = null; }
       this.living.push(o);
-      this.events.emit('relaunched', { player: o, by: p });
-    }
-    p.cards = []; tower.cool = this.time + royale.reboot.coolSeconds;
+      this.events.emit('relaunched', { player: o, by: p, tower, at, yaw });
   }
 
   /** What E would do for this player now. */
@@ -236,10 +268,15 @@ export class Match {
     if (p.holdE.time < p.holdE.seconds) return;
     const { kind, target } = p.holdE;
     p.holdE = null;
+    this.finishHold(p, kind, target);
+  }
+
+  finishHold(p, kind, target) {
+    if (this.asks && ['card', 'tower', 'revive', 'vehicle'].includes(kind)) { this.asks(kind, kind === 'tower' ? target.id : kind === 'vehicle' ? this.vehicles.all.indexOf(target) : this.players.indexOf(target.player)); if (kind === 'revive') p.score.revives++; return; }
     if (kind === 'item') this.take(p, target);
     else if (kind === 'chest') this.openChest(p, target);
     else if (kind === 'vehicle') this.vehicles.enter(p, target);
-    else if (kind === 'card') { this.cards.splice(this.cards.indexOf(target), 1); (p.cards ??= []).push(target.player); this.events.emit('cardTaken', { player: p, of: target.player }); }
+    else if (kind === 'card') { if (!this.cards.includes(target)) return; this.cards.splice(this.cards.indexOf(target), 1); (p.cards ??= []).push(target.player); this.events.emit('cardTaken', { player: p, of: target.player }); }
     else if (kind === 'tower') this.relaunch(p, target);
     else { target.player.revive(); p.score.revives++; }
   }
@@ -261,7 +298,7 @@ export class Match {
     p.using.time += dt;
     if (p.using.time < p.using.seconds) return;
     p.using = null;
-    p.health.heal(heal);
+    p.health.heal(heal); this.asks?.('heal', held.type);
     if (--held.count <= 0) p.inventory.remove(p.inventory.active - 1);
     this.events.emit('used', { player: p, type: held.type });
   }
@@ -293,12 +330,19 @@ export class Match {
   }
 
   hurtThing(thing, amount, by) {
+    if (this.asks && by !== this.me) return;
     if (thing.vehicle) return this.vehicles.hurt(thing, amount, by);
+    if (thing.piece && this.asks) { if (thing.gone) return; thing.hp = Math.max(1, thing.hp - amount); this.building.version++; this.asks('thing', ['p', thing.key, amount]); this.events.emit('pieceHurt', { piece: thing, amount, by }); return; }
     if (thing.piece) return this.building.hurt(thing, amount, by);
     if (thing.broken || thing.most > 5000) return;
+    // Every hit a guest makes also counts on the host, so what breaks here breaks there.
+    this.asks?.('thing', ['t', thing.index, amount]);
     thing.hp -= amount;
     this.events.emit('thingHurt', { thing, by });
-    if (thing.hp > 0) return;
+    if (thing.hp <= 0) this.breakThing(thing);
+  }
+  breakThing(thing) {
+    if (thing.broken) return;
     thing.broken = true;
     for (const c of thing.colliders) { this.owners.delete(c.handle); this.sim.world.removeCollider(c, false); }
     for (const i of this.island.things[thing.index].parts) if (this.island.parts[i].solid) this.nav.mark(this.island.parts[i], -1);
@@ -307,10 +351,14 @@ export class Match {
 
   build(p, kind, view, mat) {
     if (!this.mode.build || !this.canAct(p) || p.state === 'swim') return null;
-    return this.building.place(p, this.building.plan(p, kind, view), mat);
+    const piece = this.building.place(p, this.building.plan(p, kind, view), mat);
+    if (piece) this.asks?.('build', { kind: piece.kind, i: piece.i, j: piece.j, q: piece.q, turn: piece.turn, mat });
+    return piece;
   }
+  edit(p, piece, mask) { if (!this.building.edit(p, piece, mask)) return false; this.asks?.('edit', { key: piece.key, mask: piece.mask, turn: piece.turn }); return true; }
 
   explode(x, y, z, r, damage, structure, from) {
+    if (this.asks) { this.events.emit('exploded', { x, y, z, r }); return; }
     for (const p of [...this.living]) {
       const q = p.position, d = Math.hypot(q.x - x, q.y + 0.9 - y, q.z - z);
       if (d < r && (p.team !== from.team || p === from)) p.hurt(damage * (1 - (d / r) * 0.65) * (p === from ? 0.5 : 1), { from, how: 'rocket', distance: Math.hypot(from.position.x - x, from.position.z - z) });
@@ -340,14 +388,17 @@ export class Match {
   /** Where the airship is: straight across the island, never the same line twice. */
   shipAt(t) { const s = this.ship, d = t * royale.drop.speed - s.length / 2; return { x: s.x + s.dx * d, y: royale.drop.height, z: s.z + s.dz * d, yaw: Math.atan2(s.dx, s.dz) }; }
 
-  #depart() {
+  #depart(ship = null) {
     const a = this.random() * Math.PI * 2, side = (this.random() - 0.5) * 600, length = SIZE + 40;
-    this.ship = { dx: Math.sin(a), dz: Math.cos(a), x: Math.cos(a) * side, z: -Math.sin(a) * side, length, time: 0, seconds: length / royale.drop.speed };
+    this.ship = ship ?? { dx: Math.sin(a), dz: Math.cos(a), x: Math.cos(a) * side, z: -Math.sin(a) * side, length, time: 0, seconds: length / royale.drop.speed };
     this.phase = 'fly'; this.time = 0;
     for (const p of this.living) { p.aboard = true; p.safe = false; p.refresh(); p.body.collider.setEnabled(false); p.velocity.x = p.velocity.z = 0; }
     this.storm.start();
     this.events.emit('shipLeft', this.ship);
   }
+
+  /** Told by the host that the airship leaves now. */
+  depart(ship) { if (this.phase === 'wait') this.#depart(ship); }
 
   jump(p) {
     if (!p.aboard || this.ship.time < 2) return false;
@@ -355,6 +406,7 @@ export class Match {
     p.aboard = false; p.jumpHeld = true; // The press that leaves the ship must not open the glider as well.
     p.body.collider.setEnabled(true);
     p.skydive([s.x + (this.random() - 0.5) * 8, s.y - 9, s.z + (this.random() - 0.5) * 8], s.yaw, this.ship.dx * 14, this.ship.dz * 14);
+    if (p === this.me) this.asks?.('jump', { at: [p.position.x, p.position.y, p.position.z], v: [p.velocity.x, p.velocity.z], yaw: p.yaw });
     this.events.emit('jumped', { player: p });
     return true;
   }
@@ -363,7 +415,7 @@ export class Match {
     const s = this.ship;
     s.time += dt;
     const at = this.shipAt(s.time);
-    for (const p of this.living) if (p.aboard) { Object.assign(p.position, { x: at.x, y: at.y, z: at.z }); if (s.time > s.seconds - 1.5) this.jump(p); }
+    for (const p of this.living) if (p.aboard) { Object.assign(p.position, { x: at.x, y: at.y, z: at.z }); if (s.time > s.seconds - 1.5 && (this.asks ? p === this.me : p.remote === undefined || s.time > s.seconds + 4)) this.jump(p); }
     if (s.time > s.seconds + 6) { s.gone = true; if (this.phase === 'fly') this.phase = 'play'; }
   }
 
@@ -380,15 +432,16 @@ export class Match {
   /** Everyone still in gets one Shield Tonic. Drinking it is up to them. */
   #gift() {
     this.gifted = true;
-    for (const p of this.living) { const item = { kind: 'heal', type: 'shield', count: 1 }; if (p.inventory.fits(item)) p.inventory.add(item); else this.#scatter(item, p.position, p.lookYaw, 0.8); }
+    // Each computer looks after its own player's pockets.
+    for (const p of this.living) { if (p.remote !== undefined) continue; const item = { kind: 'heal', type: 'shield', count: 1 }; if (p.inventory.fits(item)) p.inventory.add(item); else this.put(p, item, 0.8, 0); }
     this.events.emit('potionsGiven', {});
   }
 
   /** One simulation step. */
   step() {
     const dt = STEP;
-    this.clock -= dt;
-    if (this.phase === 'wait' && this.clock <= 0) this.#depart();
+    if (!this.hold) this.clock = Math.max(0, this.clock - dt);
+    if (this.phase === 'wait' && this.clock <= 0 && !this.asks) this.#depart();
     if (this.phase !== 'wait') this.time += dt;
     if (this.ship && !this.ship.gone) this.#fly(dt);
     this.storm.step(dt);
@@ -398,11 +451,10 @@ export class Match {
     if (this.cards.length) this.cards = this.cards.filter((c) => c.until > this.time && this.living.some((p) => p.team === c.team));
     this.#rockets(dt);
     this.building.step(dt);
-    if (this.sim.ticks % 15 === 0) this.ground.expire(this.time);
-    this.#supply();
+    if (!this.asks) { if (this.sim.ticks % 15 === 0) this.ground.expire(this.time); this.#supply(); }
     if (!this.gifted && this.phase !== 'wait' && this.time >= royale.potionSeconds) this.#gift();
     for (const c of this.supplies) if (c.falling) { c.y -= 7 * dt; if (c.y <= c.floor) { c.y = c.floor; c.falling = false; c.open = false; this.events.emit('supplyLanded', { crate: c }); } }
-    if (this.sim.ticks % 30 === 0 && this.phase !== 'wait') for (const p of [...this.living]) if (!p.aboard && this.storm.beyond(p.position) > 0) { p.inStorm = true; p.hurt(this.storm.damage * 0.5, { pierce: true, how: 'storm' }); } else p.inStorm = false;
+    if (this.sim.ticks % 30 === 0 && this.phase !== 'wait') for (const p of [...this.living]) if (!p.aboard && this.storm.beyond(p.position) > 0) { p.inStorm = true; if (!this.asks) p.hurt(this.storm.damage * 0.5, { pierce: true, how: 'storm' }); } else p.inStorm = false;
   }
 
   /** Everything about one player that is not movement. */
