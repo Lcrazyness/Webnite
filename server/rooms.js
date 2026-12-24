@@ -8,11 +8,11 @@ export const PATH = '/online';
 export const LETTERS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789', LENGTH = 5;
 
 /** Players in one room, players in a team that searches for another, and the version of the messages. */
-export const SEATS = 4, TEAM = 2, PROTOCOL = 2;
+export const SEATS = 4, TEAM = 2, PROTOCOL = 3;
 
 const LIMITS = {
   rooms: 200, sockets: 600, perAddress: 80, // A whole school can share one address.
-  messageBytes: 16384, perSecond: 200, bytesPerSecond: 60000, // Two seconds of either may arrive at once.
+  messageBytes: 16384, perSecond: 400, bytesPerSecond: 150000, // Two seconds of either may arrive at once.
   tries: 12, // Wrong codes a minute, for one address.
   graceMs: 25000, // How long a dropped player's seat is kept.
   aloneMs: 20 * 60000, quietMs: 30 * 60000, mostMs: 4 * 3600000,
@@ -60,7 +60,7 @@ export function attachRooms(server, limits = {}) {
   }
   /** Join two searching rooms into one match. The one who waited longer runs it. */
   function match(room) {
-    const other = [...queue].find((r) => r !== room && r.version === room.version && here(r).every((s) => s.ws));
+    const other = [...queue].find((r) => r !== room && r.version === room.version && r.kind === room.kind && here(r).every((s) => s.ws));
     if (!other) return;
     queue.delete(room); queue.delete(other);
     room.pair = other; other.pair = room; other.first = true; room.first = false;
@@ -124,7 +124,9 @@ export function attachRooms(server, limits = {}) {
     find(ws, m) {
       const room = ws.seat?.room;
       if (!room || ws.seat.at !== 0 || room.pair) return;
-      find(room, !!m.on && here(room).length === TEAM);
+      // A duel needs two and two. A battle royale fills a small team with bots.
+      room.kind = String(m.kind ?? 'duel').slice(0, 20);
+      find(room, !!m.on && (room.kind !== 'duel' || here(room).length === TEAM));
       if (queue.has(room)) match(room);
     },
     part(ws) { if (ws.seat?.at === 0) part(ws.seat.room); },

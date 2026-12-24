@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.14.0 (2026-12-24): Battle royale with friends
+
+The room server changed too. After this version goes live, press Manual Deploy on Render once. Until then, rooms refuse to open.
+
+### Added
+- Online battle royale for up to four friends in a room, with bots filling the rest of the island.
+- Squad against squad: split the room into two squads, bots fill each up to four, and more bots are on the island too. Or play all together in one squad.
+- Modes to pick as host: Solo, Duos, Trios and Squads, building on or off, 100, 60 or 30 players, and easy, normal or hard bots.
+- Find another squad: your room, with one to four people, searches for another one. They see no names and can only send ready-made phrases and emotes.
+- Chat, emotes and map pings reach the others during the match. If someone leaves, a bot plays on for them.
+- Online battle royale counts for XP, quests and the career like any other match.
+
+### Changed
+- New rooms open on battle royale. Duels are one click away on the same page.
+
 ## 0.13.0 (2026-12-24): Bigger online duels
 
 The room server changed too. After this version goes live, press Manual Deploy on Render once.

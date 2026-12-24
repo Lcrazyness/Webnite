@@ -16,6 +16,7 @@ test('two friends meet by code, duel, play again and leave', async ({ browser })
   await a.page.locator('#make-room').click();
   await expect(a.page.locator('#room-code')).toHaveText(/^[A-Z2-9]{5}$/);
   const code = await a.page.locator('#room-code').textContent();
+  await a.page.locator('#kind-duel').click();
   await expect(a.page.locator('#start-room')).toBeDisabled();
 
   // A wrong code says so and lets you try again.
@@ -75,11 +76,13 @@ test('two friends meet by code, duel, play again and leave', async ({ browser })
   await a.context.close(); await b.context.close();
 });
 
-const join = async (a, ...others) => {
+const join = async (a, ...others) => joinTo('duel', a, ...others);
+const joinTo = async (kind, a, ...others) => {
   await a.page.locator('#make-room').click();
   await expect(a.page.locator('#room-code')).toHaveText(/^[A-Z2-9]{5}$/);
   const code = await a.page.locator('#room-code').textContent();
   for (const { page } of others) { await page.locator('#room-input').fill(code); await page.locator('#join-room').click(); await expect(page.locator('#room-code')).toHaveText(code); }
+  if (kind === 'duel') { await a.page.locator('#kind-duel').click(); await expect(others.at(-1).page.locator('#kind-duel')).toHaveAttribute('aria-selected', 'true'); }
 };
 const fighting = async (...all) => { for (const { page } of all) await expect.poll(() => get(page, () => window.webnite.duels?.duel?.phase), { timeout: 200000 }).toBe('fight'); };
 const shot = (page, name) => (process.env.SHOTS ? page.screenshot({ path: `${process.env.SHOTS}/${name}.png` }) : null);
@@ -162,4 +165,97 @@ test('two pairs find each other for a 2 v 2', async ({ browser }) => {
   await expect(a.page.locator('#find-team')).toHaveText('Stop looking');
   expect([a, b, c, d].flatMap((x) => x.problems)).toEqual([]);
   for (const x of [a, b, c, d]) await x.context.close();
+});
+
+const flying = async (...all) => { for (const { page } of all) await expect.poll(() => get(page, () => window.webnite.mode.live && window.webnite.match?.phase), { timeout: 300000 }).toBe('fly'); };
+
+test('battle royale: squad against squad plus bots', async ({ browser }) => {
+  test.setTimeout(900_000);
+  const a = await seat(browser, 'Ada'), b = await seat(browser, 'Ben'), all = [a, b];
+  await joinTo('royale', a, b);
+  await expect(b.page.locator('#outline')).toContainText('One squad together against 96 bots');
+  await a.page.locator('#split').click();
+  await expect(b.page.locator('[data-side="1"]')).toContainText('Ben');
+  await a.page.getByLabel('Players on the island').selectOption('30');
+  await a.page.getByLabel('Bots', { exact: true }).selectOption('easy');
+  await expect(b.page.locator('#outline')).toContainText('Squad against squad: you fight each other, and 28 bots');
+  if (process.env.SHOTS) { await a.page.setViewportSize({ width: 1366, height: 640 }); await shot(a.page, 'island-room'); await a.page.setViewportSize({ width: 390, height: 700 }); await shot(a.page, 'island-room-phone'); await a.page.setViewportSize({ width: 640, height: 400 }); }
+  await a.page.locator('#start-room').click();
+  await flying(a, b);
+  expect(await Promise.all(all.map(({ page }) => get(page, () => { const { match, player } = window.webnite; return [match.players.length, player.team, player.name, match.players[4].name, match.mates(player).length]; })))).toEqual([[30, 0, 'Ada', 'Ben', 3], [30, 1, 'Ben', 'Ben', 3]]);
+  await expect(a.page.locator('#rhud .mate').first()).toContainText('Bot teammate');
+
+  // Both land close together and see each other.
+  for (const { page } of all) await expect.poll(async () => { await page.keyboard.press('Space', { delay: 120 }); return get(page, () => window.webnite.player.aboard); }, { timeout: 60000 }).toBe(false);
+  await get(a.page, () => { for (const p of window.webnite.match.players) if (p.brain) p.hurt = () => {}; });
+  const put = (page, dz) => page.evaluate((d) => { const { match, player, mode } = window.webnite, s = match.nav.nearest(60, 40, 30); player.teleport([s.x, match.nav.height(s.x, s.z) + 0.1, s.z + d], d ? Math.PI : 0); mode.follow.yaw = d ? Math.PI : 0; }, dz);
+  await put(a.page, 0); await put(b.page, 5);
+  await expect.poll(() => get(a.page, () => { const m = window.webnite.match, p = m.players[4]; return m.pace.full.has(p) && Math.hypot(p.position.x - m.players[0].position.x, p.position.z - m.players[0].position.z); }), { timeout: 30000 }).toBeLessThan(8);
+  await a.page.waitForTimeout(1500); await shot(a.page, 'island-both');
+  // Chat and emotes reach the other screen.
+  await a.page.keyboard.press('Enter');
+  await a.page.locator('#matchchat input').pressSequentially('good luck');
+  await a.page.keyboard.press('Enter');
+  await expect(b.page.locator('#matchchat .log')).toContainText('good luck');
+  expect(await get(a.page, () => window.webnite.mode.panel)).toBe(null);
+  await get(b.page, () => { window.webnite.mode.emote(window.webnite.store.profile.equipped.emotes.find(Boolean)); });
+  await expect.poll(() => get(a.page, () => window.webnite.match.players[4].emote), { timeout: 20000 }).toBeTruthy();
+  await shot(b.page, 'island-chat');
+
+  // Ada's squad takes Ben's out: it counts on both, and Ben can go back to the room while Ada plays on.
+  await get(a.page, () => { const { match } = window.webnite; for (const p of match.players) if (p.team === 1 && p.brain) { delete p.hurt; p.hurt(1e4, { pierce: true, how: 'storm' }); p.hurt(1e4, { pierce: true, how: 'storm' }); } match.players[4].hurt(1e4, { from: match.players[0], how: 'pickaxe' }); });
+  await expect(b.page.locator('#summary')).toBeVisible({ timeout: 30000 });
+  await expect(b.page.locator('#summary')).toContainText('Eliminated by Ada');
+  await expect(b.page.locator('#summary')).toContainText('Played online with Ada and 28 bots');
+  await shot(b.page, 'island-summary');
+  await b.page.locator('#sum-again').click();
+  await expect(b.page.locator('#room-state')).toContainText('A match is going on');
+  expect(await get(a.page, () => [window.webnite.player.score.elims > 0, window.webnite.mode.live])).toEqual([true, true]);
+  await a.page.keyboard.press('Escape');
+  await a.page.locator('#leave').click();
+  await expect(b.page.locator('#room-state')).toContainText('Waiting for Ada to start', { timeout: 20000 });
+  expect(await get(b.page, () => window.webnite.store.profile.history[0].mode)).toBe('squads');
+
+  // Play again as one squad; when the host leaves, it ends for everyone.
+  await a.page.locator('#together').click();
+  await a.page.locator('#start-room').click();
+  await flying(a, b);
+  await expect(b.page.locator('#rhud .mate').first()).toContainText('Friend');
+  await a.page.keyboard.press('Escape');
+  await expect(a.page.locator('#leave')).toHaveText('End the match for everyone');
+  await a.page.locator('#leave').click();
+  await expect(b.page.locator('.modal')).toContainText('Ada left the match');
+  await b.page.locator('.modal .yellow').click();
+  await expect(b.page.locator('#room-code')).toBeVisible();
+  expect([...a.problems, ...b.problems]).toEqual([]);
+  await a.context.close(); await b.context.close();
+});
+
+test('battle royale: two squads that do not know each other', async ({ browser }) => {
+  test.setTimeout(600_000);
+  const a = await seat(browser, 'Ada'), b = await seat(browser, 'Ben'), all = [a, b];
+  for (const s of all) { s.bytes = 0; s.page.on('websocket', (w) => { if (w.url().includes('/online')) for (const way of ['framesent', 'framereceived']) w.on(way, ({ payload }) => { s.bytes += payload.length; }); }); }
+  for (const { page } of all) { await page.locator('#make-room').click(); await expect(page.locator('#room-code')).toBeVisible(); await page.locator('#find-team').click(); }
+  await flying(a, b);
+  const seen = await Promise.all(all.map(({ page }) => get(page, () => { const { match, player } = window.webnite; return [match.players.length, player.team, player.name, match.players[0].name, match.players[4].name]; })));
+  expect(seen.map((s) => s.slice(0, 2)).sort()).toEqual([[100, 0], [100, 1]]);
+  for (const [, team, mine, first, second] of seen) { expect(team ? second : first).toBe(mine); expect(team ? first : second).toMatch(/^Rival/); }
+  // Strangers only get the ready-made phrases.
+  await a.page.keyboard.press('Enter');
+  await expect(a.page.locator('#matchchat')).toContainText('Good luck!');
+  await expect(a.page.locator('#matchchat input')).toBeDisabled();
+  await a.page.keyboard.press('Escape');
+  for (const s of all) s.bytes = 0;
+  await a.page.waitForTimeout(20000);
+  const rate = all.map((s) => s.bytes / 20);
+  console.log('bytes a second', rate.map(Math.round));
+  for (const r of rate) expect(r).toBeLessThan(40000);
+  // The one whose computer does not run it leaves; a bot takes over there.
+  const host = seen[0][1] === 0 ? a : b, guest = host === a ? b : a;
+  await guest.page.keyboard.press('Escape');
+  await guest.page.locator('#leave').click();
+  await expect.poll(() => get(host.page, () => !window.webnite.match.players[4].person && !!window.webnite.match), { timeout: 60000 }).toBe(true);
+  expect(await get(host.page, () => window.webnite.app.playing)).toBe(true);
+  expect([...a.problems, ...b.problems]).toEqual([]);
+  await a.context.close(); await b.context.close();
 });

@@ -51,7 +51,7 @@ export class RoyaleHud {
       (e.vitals = h('div.vitals', h('div.bar.sh', icon('shield'), h('div.track', (e.shield = h('i'))), (e.shieldN = h('b', '0'))), h('div.bar.hp', icon('heart'), h('div.track', (e.health = h('i'))), (e.healthN = h('b', '100'))))),
       (e.ammo = h('div.ammo', { hidden: true }, (e.mag = h('b')), (e.spare = h('span')), (e.gunName = h('small')))),
       (e.hands = h('div.hands', (e.building = h('div.building', e.kinds.map((k) => k.root))), h('div.mats', e.mats.map((m) => m.root), (e.matKey = h('kbd'))), h('div.slots', (e.heldName = h('b.heldname')), e.slots.map((s) => s.root)))),
-      (e.watch = h('div.watch', { hidden: true }, h('small', 'Spectating'), (e.watchName = h('b')), h('span.row', h('button.btn', { onclick: () => mode.onAction('previous') }, 'Previous'), h('button.btn', { onclick: () => mode.onAction('next') }, 'Next'), h('button.btn.yellow', { onclick: () => mode.app.toLobby() }, 'Return to lobby')))),
+      (e.watch = h('div.watch', { hidden: true }, h('small', 'Spectating'), (e.watchName = h('b')), h('span.row', h('button.btn', { onclick: () => mode.onAction('previous') }, 'Previous'), h('button.btn', { onclick: () => mode.onAction('next') }, 'Next'), (e.watchLeave = h('button.btn.yellow', { onclick: () => mode.app.toLobby() }))))),
       (e.big = h('div.bigmap', { hidden: true }, h('div.sheet', h('header', h('h2', 'Island map'), (e.mapHint = h('span', 'Click to set a marker')), h('button.btn', { onclick: () => mode.open(null) }, 'Close')), e.map))),
       (e.bag = h('div.bagsheet', { hidden: true })), (e.wheel = h('div.wheel', { hidden: true })),
       (e.over = h('div.over', { hidden: true })),
@@ -72,7 +72,7 @@ export class RoyaleHud {
     e.feed.replaceChildren(); e.floats.replaceChildren(); e.arrows.replaceChildren(); e.pins.replaceChildren(); this.arrows = []; this.numbers = []; this.pinEls = [];
     e.over.hidden = e.watch.hidden = true; e.say.textContent = ''; e.news.classList.remove('on');
     const { match, player } = this.mode, mates = match.mates(player);
-    e.team.replaceChildren(); this.mates = mates.map((p) => { const m = { p, bar: h('i'), blue: h('i'), root: null }; m.root = h('div.mate', h('img', { src: portrait(p.kit.who, null), alt: '' }), h('div', h('b', p.name), h('small', 'Bot teammate'), h('div.track.sh', m.blue), h('div.track.hp', m.bar))); e.team.append(m.root); return m; });
+    e.team.replaceChildren(); this.mates = mates.map((p) => { const m = { p, bar: h('i'), blue: h('i'), root: null }; m.root = h('div.mate', h('img', { src: portrait(p.kit.who, null), alt: '' }), h('div', h('b', p.name), (m.kind = h('small')), h('div.track.sh', m.blue), h('div.track.hp', m.bar))); e.team.append(m.root); return m; });
     e.slots.forEach((s, i) => { s.key.textContent = keyName(keyOf(`slot${i}`)); s.last = null; });
     e.kinds.forEach((k, i) => { k.key.textContent = keyName(keyOf(KINDS[i])); });
     e.mats.forEach((m, i) => { m.img.src = thumb('prop', MATS[i]); });
@@ -119,7 +119,7 @@ export class RoyaleHud {
     const { e, mode } = this, { emotes } = store.profile.equipped;
     if (!on) { if (!e.wheel.hidden) { e.wheel.hidden = true; mode.app.input.freeze(false); } return; }
     mode.app.input.freeze(true); e.wheel.hidden = false;
-    e.wheel.replaceChildren(h('h2', 'Emotes'), h('div.ring', emotes.map((id) => { const item = itemOf(id); return h('button.btn', { disabled: !item, onclick: () => { this.wheel(false); mode.emote(id); } }, item?.name ?? 'Empty'); })), h('button.btn', { onclick: () => this.wheel(false) }, 'Close'));
+    e.wheel.replaceChildren(h('h2', 'Emotes'), h('div.ring', emotes.map((id) => { const item = itemOf(id); return h('button.btn', { disabled: !item, onclick: () => { this.wheel(false); mode.emote(id); } }, item?.name ?? 'Empty'); })), h('div.row', mode.live ? h('button.btn', { id: 'wheel-chat', onclick: () => { this.wheel(false); mode.open('chat'); } }, 'Chat') : null, h('button.btn', { onclick: () => this.wheel(false) }, 'Close')));
   }
 
   /** Inventory: click one thing, then another, to swap; drop from here too. */
@@ -187,7 +187,7 @@ export class RoyaleHud {
     e.stormy.style.opacity = !waiting && !player.aboard && storm.beyond(subject.position) > 0 ? 1 : 0;
     e.health.style.transform = `scaleX(${health.now / 100})`; e.shield.style.transform = `scaleX(${health.armor / 100})`;
     set(e.healthN, Math.ceil(health.now)); set(e.shieldN, Math.ceil(health.armor)); e.vitals.classList.toggle('low', health.now < 30); e.vitals.classList.toggle('knocked', subject.knocked);
-    for (const m of this.mates) { m.bar.style.transform = `scaleX(${m.p.out ? 0 : m.p.health.now / 100})`; m.blue.style.transform = `scaleX(${m.p.out ? 0 : m.p.health.armor / 100})`; m.root.className = `mate ${m.p.out ? 'out' : m.p.knocked ? 'knocked' : ''}`; }
+    for (const m of this.mates) { m.bar.style.transform = `scaleX(${m.p.out ? 0 : m.p.health.now / 100})`; m.blue.style.transform = `scaleX(${m.p.out ? 0 : m.p.health.armor / 100})`; set(m.kind, m.p.person ? 'Friend' : 'Bot teammate'); m.root.className = `mate ${m.p.out ? 'out' : m.p.knocked ? 'knocked' : ''}`; }
 
     e.slots.forEach((slot, i) => {
       const item = i ? inventory.slots[i - 1] : null, key = item ? `${item.kind}${item.type}${item.rarity}` : '';
@@ -207,7 +207,7 @@ export class RoyaleHud {
     const t = this.shot, alive = t && this.objectTime > 0 && !t.broken && !t.gone;
     e.object.hidden = !alive; if (alive) { e.objectBar.style.transform = `scaleX(${Math.max(0, t.hp / t.most)})`; set(e.objectText, `${Math.max(0, Math.ceil(t.hp))} / ${Math.round(t.most)}`); }
     this.#prompt(s);
-    e.watch.hidden = !s.watching; if (s.watching) { set(e.watchName, s.watching.name); e.over.hidden = true; }
+    e.watch.hidden = !s.watching; if (s.watching) { set(e.watchName, s.watching.name); set(e.watchLeave, this.mode.leaveCosts || 'Return to lobby'); e.over.hidden = true; }
 
     drawMap(this.miniCtx, { w: 300, x: subject.position.x, z: subject.position.z, meters: player.aboard ? 420 : 170 }, { picture: this.mode.view.map, ...s, time: this.time });
     if (!e.big.hidden && (this.mapSlow -= 0.07) <= 0) { this.mapSlow = 0.2; drawMap(this.mapCtx, { w: 900, x: 0, z: 0, meters: MAP }, { picture: this.mode.view.map, ...s, names: device.touch ? 37 : 48, time: this.time }); }

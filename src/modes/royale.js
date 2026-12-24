@@ -21,6 +21,9 @@ import { Field } from '../render/field.js';
 import { SALVAGERS } from '../render/salvager.js';
 import { thumbsFor } from '../render/thumbs.js';
 import { Trails } from '../render/trails.js';
+import { OnlineRoyale } from '../net/royale.js';
+import { placesOf } from '../net/plan.js';
+import { skillOf } from '../../shared/rules/customDuel.js';
 import { RoyaleHud } from '../ui/royaleHud.js';
 import { showSummary } from '../ui/summary.js';
 import { debugLines } from './harbor.js';
@@ -40,23 +43,37 @@ export class RoyaleMode {
     this.root.visible = false;
   }
 
-  start(options) {
-    this.options = options;
+  start({ plan = null, ...options }) {
+    // With friends the host's plan says what is played; everyone builds the same island from the same seed.
+    if (plan) options = { ...options, mode: plan.mode, noBuild: plan.noBuild, seed: plan.seed, players: plan.players };
+    this.options = options; this.plans = plan;
     const { profile } = store, rules = royale.modes[options.mode], { input } = this.app;
     this.view.reset();
     this.field?.dispose();
     this.field = new Field(); this.root.add(this.field.group);
     const match = this.match = new Match({ mode: options.mode, seed: options.seed ?? (Date.now() >>> 0) % 1e6 + 1, players: options.players, noBuild: options.noBuild });
-    this.skill = botSkill(profile.progress, !!rules.ranked);
+    this.skill = plan ? skillOf(plan, 0.35) : botSkill(profile.progress, !!rules.ranked);
     this.follow = new FollowCamera(match.sim.world, innerWidth / innerHeight);
     this.follow.reach = 340;
     this.kit = kitOf(profile.equipped);
-    const you = this.player = match.join('you', profile.name, () => this.#command());
-    you.persona = this.kit.who;
+    const join = (name) => { const p = this.player = match.join('you', name, () => this.#command()); p.persona = this.kit.who; return p; };
+    const seats = new Map();
+    if (plan) {
+      const places = placesOf(plan.fighters, plan.mode);
+      fillWithBots(match, this.skill, (n) => {
+        const f = plan.fighters[places.get(n)];
+        if (!f) return null;
+        if (f.mine) return join(profile.name);
+        const p = match.join(`person${f.seat}`, f.name, () => STILL);
+        p.kit = kitOf(f.worn); p.persona = p.kit.who; p.person = true;
+        seats.set(f.seat, p);
+        return p;
+      });
+    } else { join(profile.name); fillWithBots(match, this.skill); }
+    const you = this.player;
     thumbsFor(Object.keys(guns.types), Object.keys(items.heals), this.kit.wrap);
     match.pace.focus = you;
-    fillWithBots(match, this.skill);
-    for (const p of match.players) { p.kit = p === you ? this.kit : outfit(p); p.view = null; }
+    for (const p of match.players) { p.kit = p === you ? this.kit : p.person ? p.kit : outfit(p); p.view = null; }
     this.actors = new Map();
     for (const a of this.pool) a.salvager.model.visible = false;
     this.you = new Actor(you, this.kit.who, 0, this.kit);
@@ -71,9 +88,18 @@ export class RoyaleMode {
     this.hud.start();
     this.root.visible = true;
     input.freeze(false);
+    this.online = plan ? new OnlineRoyale({ match, me: you, room: this.app.room, seats, id: plan.id, say: (t) => this.hud.say(t), watching: () => this.watching, pinged: (at, who) => { if (you.out) return; this.pings = this.pings.slice(-3); this.pings.push({ ...at, life: 8 }); play('ping', { bus: 'interface' }); this.hud.say(`${who.name} marked a spot`); } }) : null;
+    this.app.chat.show(!!plan);
   }
 
-  get leaveCosts() { return this.done || this.match.phase === 'wait' ? '' : 'Leave match'; }
+  /** Other people are in this match, so it cannot stop for one of them. */
+  get live() { return !!this.online && !this.online.over; }
+  /** Would leaving now go into the career? */
+  get counts() { return !!this.done || this.match?.phase !== 'wait'; }
+  /** This computer runs a match that others are still in. */
+  get needed() { return this.live && this.online.host && !this.online.ended && this.online.others.length > 0; }
+
+  get leaveCosts() { return this.needed ? 'End the match for everyone' : this.done || this.match.phase === 'wait' ? '' : 'Leave match'; }
   /** Whoever the camera is on. */
   get subject() { return this.watching ?? this.player; }
 
@@ -119,6 +145,7 @@ export class RoyaleMode {
   onAction(action) {
     const { match, player, hud, app: { input } } = this;
     if (action === 'debug') return hud.toggleDebug();
+    if (action === 'chat') { if (this.live && !input.frozen) this.open('chat'); return; }
     if (this.done && !this.watching) return;
     if (action === 'view') {
       if (this.watching) return;
@@ -144,17 +171,22 @@ export class RoyaleMode {
   }
 
   /** Open the map or inventory, or close whichever is open. */
-  open(panel) { this.panel = panel; this.hud.panel(panel); this.app.input.freeze(!!panel); play(panel ? 'click' : 'back', { bus: 'interface' }); }
+  open(panel) { const { chat } = this.app; if (panel !== 'chat' && chat.on) chat.open(false); this.panel = panel; if (panel === 'chat') chat.open(true); this.hud.panel(panel); this.app.input.freeze(!!panel); play(panel ? 'click' : 'back', { bus: 'interface' }); }
 
   emote(id) {
     this.app.input.freeze(false);
+    if (this.live) { if (!this.player.out && !this.app.room.say({ emote: id })) this.hud.say('Slow down a little'); return; } // It comes back through the chat.
+    this.emoted(id);
+  }
+  chatClosed() { if (this.panel === 'chat') this.panel = null; }
+  emoted(id) {
     const item = itemOf(id);
-    if (!item || this.player.out) return;
+    if (!item || !this.live && this.online || this.player.out || this.player.state !== 'ground' || this.player.knocked) return;
     this.#stopBuilding();
     this.player.emote = item.move; this.player.emoteFrom = this.time;
   }
 
-  ping(at, waypoint = false) { play('ping', { bus: 'interface' }); if (waypoint) this.marker = { x: at.x, y: this.match.island.terrain.at(at.x, at.z), z: at.z }; else { this.pings = this.pings.slice(-2); this.pings.push({ ...at, life: 8 }); if (this.match.mode.team > 1) this.match.order = { team: this.player.team, x: at.x, z: at.z, until: this.match.time + 14 }; } }
+  ping(at, waypoint = false) { play('ping', { bus: 'interface' }); if (waypoint) this.marker = { x: at.x, y: this.match.island.terrain.at(at.x, at.z), z: at.z }; else { this.pings = this.pings.slice(-2); this.pings.push({ ...at, life: 8 }); this.online?.ping(at); if (this.match.mode.team > 1) this.match.order = { team: this.player.team, x: at.x, z: at.z, until: this.match.time + 14 }; } }
 
   #pick(kind) {
     if (!this.match.mode.build) return this.hud.say('Building is off in this match');
@@ -180,10 +212,10 @@ export class RoyaleMode {
 
   #startEdit() {
     const { match, player } = this;
-    if (this.edit) { const { piece, mask } = this.edit; this.edit = null; if (!piece.gone && mask !== piece.mask) { if (match.building.edit(player, piece, mask)) play('build', { at: player.position }); } return; }
+    if (this.edit) { const { piece, mask } = this.edit; this.edit = null; if (!piece.gone && mask !== piece.mask) { if (match.edit(player, piece, mask)) play('build', { at: player.position }); } return; }
     const found = this.#touch(8)?.thing;
     if (!found?.piece || found.team !== player.team) return this.hud.say('Look at something your team built to edit it');
-    if (found.kind === 'ramp') { match.building.edit(player, found, 0); play('build', { at: player.position }); return; }
+    if (found.kind === 'ramp') { match.edit(player, found, 0); play('build', { at: player.position }); return; }
     if (found.kind === 'roof') return this.hud.say('Roofs cannot be edited');
     this.build = null; this.edit = { piece: found, mask: found.mask, held: false };
   }
@@ -209,7 +241,7 @@ export class RoyaleMode {
 
   /* ---- Watching after you are out ---- */
 
-  spectate() { this.#watch(0); this.app.resume(); }
+  spectate() { if (this.live) this.app.chat.show(true); this.#watch(0); this.app.resume(); }
   #watch(by) {
     const mates = this.match.living.filter((p) => p.team === this.player.team && p !== this.player), list = mates.length ? mates : this.match.living;
     if (!list.length) return;
@@ -228,6 +260,8 @@ export class RoyaleMode {
     this.you.capture();
     for (const a of this.actors.values()) a.capture();
     match.step();
+    this.online?.step();
+    if (!this.match) return; // The match was stopped.
     this.time += 1 / 60;
     if (settings.autoPickup && match.sim.ticks % 12 === 0 && match.canAct(player)) { const f = match.reachFor(player); if (f?.kind === 'item' && ['gun', 'heal'].includes(f.target.item.kind) && player.inventory.slots.includes(null)) match.take(player, f.target); }
     if (player.state === 'ground' && !player.aboard && match.phase !== 'wait') { const at = match.island.terrain.placeAt(player.position.x, player.position.z); if (at && !this.tally.places.has(at.id)) { this.tally.places.add(at.id); this.hud.place(at.name); } }
@@ -254,11 +288,18 @@ export class RoyaleMode {
     play(wins ? 'victory' : 'down', { bus: 'interface' });
     this.wait = wins ? 5 : 2.4;
   }
-  #summary() { this.app.hold(true); showSummary(this.done, { again: () => this.app.launch({ ...this.options, seed: undefined }), lobby: () => this.app.toLobby(), watch: this.match.phase !== 'over' && this.match.living.length > 1 ? () => this.spectate() : null }); }
+  #summary() {
+    const { app, plans } = this;
+    app.hold(true); if (this.panel) this.open(null); app.chat.show(false);
+    if (plans) this.done.online = { needed: () => this.needed, found: plans.found, names: plans.fighters.filter((f) => !f.mine).map((f) => f.name), bots: this.match.size - plans.fighters.length };
+    showSummary(this.done, { again: () => (plans ? app.toLobby('friends') : app.launch({ ...this.options, seed: undefined })), lobby: () => app.toLobby(), watch: this.match.phase !== 'over' && this.match.living.length > 1 ? () => this.spectate() : null });
+  }
 
   /** Leaving early still counts the match, at the place you had. */
   leave() {
     if (!this.done && this.match.phase !== 'wait') this.finish(this.match.teamsLeft);
+    if (this.panel) this.open(null);
+    this.app.chat.show(false); this.online?.stop(); this.online = null;
     this.wait = 0; engine(null);
     this.hud.stop();
     this.firstPerson = false; this.follow.firstPerson = false; this.you.setFirstPerson(null);
@@ -352,6 +393,8 @@ export class RoyaleMode {
   }
 }
 
+/** What someone does whose own computer moves them. */
+const STILL = { moveX: 0, moveZ: 0, yaw: 0, pitch: 0, jump: false, sprint: false, crouch: false, aim: false, fire: false, reload: false, use: false, aimAt: null, shootAt: null };
 /** Something for each bot to wear, from its own number. */
 const STYLES = [null, null, { hue: 0.33, sat: 1.2, light: 1.1 }, { hue: 0.62, sat: 1.3, light: 0.95 }, { hue: 0.8, sat: 1.1, light: 1.2 }], BACKS = [null, 'barrel', 'tank', null, 'shell', 'lantern'], PICKS = ['salvage', 'anchor', 'salvage', 'bell'], SAILS = ['tarp', 'gull', 'ray', 'tarp', 'storm'];
 function outfit(p) {

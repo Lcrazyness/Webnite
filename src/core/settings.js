@@ -10,7 +10,7 @@ export const KEYS = {
   Move: { forward: ['KeyW', 'Move forward'], back: ['KeyS', 'Move back'], left: ['KeyA', 'Move left'], right: ['KeyD', 'Move right'], sprint: ['ShiftLeft', 'Sprint'], jump: ['Space', 'Jump, climb, open glider'], crouch: ['KeyC', 'Crouch, slide, dive'] },
   Fight: { reload: ['KeyR', 'Reload'], use: ['KeyE', 'Pick up, open, revive'], slot0: ['Digit1', 'Pickaxe'], slot1: ['Digit2', 'Slot 1'], slot2: ['Digit3', 'Slot 2'], slot3: ['Digit4', 'Slot 3'], slot4: ['Digit5', 'Slot 4'], slot5: ['Digit6', 'Slot 5'], shoulder: ['KeyK', 'Swap shoulder'] },
   Build: { wall: ['KeyQ', 'Wall'], ramp: ['KeyF', 'Ramp'], floor: ['KeyG', 'Floor'], roof: ['KeyV', 'Roof'], turn: ['KeyR', 'Turn piece'], material: ['KeyX', 'Change material'], edit: ['KeyT', 'Edit the piece you look at'] },
-  Other: { map: ['KeyM', 'Map'], bag: ['Tab', 'Inventory'], emote: ['KeyB', 'Emote wheel'], chat: ['Enter', 'Chat in online duels'], ping: ['Mouse1', 'Ping'], view: ['KeyP', 'Toggle first-person'] },
+  Other: { map: ['KeyM', 'Map'], bag: ['Tab', 'Inventory'], emote: ['KeyB', 'Emote wheel'], chat: ['Enter', 'Chat with friends'], ping: ['Mouse1', 'Ping'], view: ['KeyP', 'Toggle first-person'] },
   'Duel and training': { grapple: ['KeyQ', 'Grapple'], reset: ['KeyT', 'Back to start'] },
 };
 export const ACTIONS = Object.assign({}, ...Object.values(KEYS));

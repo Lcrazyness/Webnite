@@ -78,12 +78,36 @@ export class Building {
     player.buildWait = gapSeconds;
     mats[mat] -= cost;
     const spec = config.mats[mat], piece = { ...plan, mat, most: spec.hp, hp: spec.hp * spec.start, grow: spec.hp * (1 - spec.start) / spec.seconds, growLeft: spec.hp * (1 - spec.start), owner: player.id, team: player.team, colliders: [], piece: true, age: 0 };
+    return this.#add(piece, player);
+  }
+
+  #add(piece, player) {
     piece.key = this.#key(piece, piece.q);
     this.pieces.set(piece.key, piece);
     for (const c of corners(piece)) { if (!this.byCorner.has(c)) this.byCorner.set(c, new Set()); this.byCorner.get(c).add(piece); }
     this.#solidify(piece);
     this.events.emit('built', { player, piece });
     return piece;
+  }
+
+  /* ---- Online: pieces that were placed on another computer. ---- */
+
+  /** Would this spot take a piece? */
+  allows(plan) { return !this.#taken(plan) && this.#held(plan); }
+  keyOf(plan) { return this.#key(plan, plan.q); }
+  /** Exactly this piece, whatever stood there before. */
+  put({ kind, i, j, q, turn, mask = NONE, mat, hp, owner, team, growLeft }, player) {
+    const spec = config.mats[mat], old = this.pieces.get(this.#key({ kind, i, j, turn }, q));
+    if (old && old.mat === mat && old.turn === turn && old.mask === mask && old.kind === kind) { Object.assign(old, { hp, owner, team, growLeft }); return old; }
+    if (old) this.#take(old);
+    return this.#add({ kind, i, j, q, turn, mask, mat, most: spec.hp, hp, grow: spec.hp * (1 - spec.start) / spec.seconds, growLeft, owner, team, colliders: [], piece: true, age: 0, ok: true }, player);
+  }
+  /** Take away one piece, and nothing that leans on it. */
+  lose(key) { const piece = this.pieces.get(key); if (!piece) return; this.#take(piece); this.events.emit('pieceBroke', { piece }); }
+  reshape(key, mask, turn) {
+    const piece = this.pieces.get(key);
+    if (!piece || (piece.mask === mask && piece.turn === turn)) return;
+    if (piece.turn !== turn) this.#swapCorners(piece, () => { piece.turn = turn; }); else { piece.mask = mask; this.#solidify(piece); this.events.emit('edited', { player: null, piece }); }
   }
 
   #solidify(piece) {

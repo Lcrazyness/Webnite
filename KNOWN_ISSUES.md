@@ -10,7 +10,7 @@
 
 - **High detail mode on real hardware.** It was checked in pictures drawn by software, so its speed is unknown. It is off unless you turn it on.
 
-- **Online duels over a real internet connection.** Version 0.12.0 ran on Render. The four-player rooms, bots, search and chat of 0.13.0 were tested with four browsers on one computer, and in simulation with a 60 ms delay each way, but not yet on Render, a school network or a real Chromebook.
+- **Online play over a real internet connection.** Duels ran on Render in version 0.12.0. The bigger rooms of 0.13.0 and the online battle royale of 0.14.0 were tested with several browsers on one computer and in simulation with delay, but not yet on Render, a school network or a real Chromebook.
 
 ## Short of the plan
 - Characters have 8,850 to 9,536 triangles; the target is about 8,000. They have no lower levels of detail yet.
@@ -18,13 +18,13 @@
 - Each salvager has one idle pose with small variations. Knocked players have no crawling pose.
 - The three walkers in Explore follow fixed rounds and do not fight. Only duel bots do.
 - Bots do not drive. Early in a match they often miss each other on purpose, so the match lasts.
-- Online play is duels only. Friends cannot join a battle royale yet.
+- An online battle royale has at most eight real players: two rooms of four. Everyone else on the island is a bot. The host's computer runs all of them, so the fastest one should make the room, with 30 or 60 players if it struggles.
 - Finding another team needs another pair searching at the same moment, with the same version. With few players that can take long, and there is no matching by skill.
 - Chat has no word filter. Only people with your room code can type to you.
 
 ## Small flaws
-- An online duel trusts every computer in it, so a player who changes the game's code can cheat. The host's computer decides close calls, which gives the host a small edge. Play with friends.
-- If the host closes the page or loses connection for more than 25 seconds, the online duel ends without a result.
+- An online match trusts every computer in it, so a player who changes the game's code can cheat. The host's computer decides close calls, which gives the host a small edge. Play with friends.
+- If the host closes the page or loses connection for more than 25 seconds, the online match ends for everyone. In a battle royale, what you did until then counts.
 - Level and rank are stored in the browser, so clearing its data resets them and they can be edited.
 - Outlines on the smallest details can break up at a distance.
 - Hands and gear can pass slightly through coats in extreme poses.

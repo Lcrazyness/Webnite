@@ -29,6 +29,7 @@ export const MODES = {
   trios: { name: 'Trios', text: 'You and two bot teammates against 97', art: ['#8A3FC0', '#D877E8', '#FFD6F2'], group: 'Battle royale' },
   squads: { name: 'Squads', text: 'You and three bot teammates against 96', art: ['#C2452E', '#FF9A4D', '#FFE9A8'], group: 'Battle royale' },
   ranked: { name: 'Ranked Solo', text: 'Tougher bots, and your rank at stake', art: ['#6A3A12', '#E8A93A', '#FFF1B8'], group: 'Battle royale' },
+  onlineRoyale: { name: 'With friends', text: 'Online: one squad, or squad against squad, plus bots', art: ['#0F5A8A', '#38D0C0', '#FFF0A0'], group: 'Battle royale' },
   casual: { name: 'Duel', text: 'One bot, best of three rounds', art: ['#14566B', '#3FB6C9', '#FFE1A6'], group: 'Harbor' },
   rankedDuel: { name: 'Ranked duel', text: 'One bot, with your rank at stake', art: ['#5A2A6B', '#C36AC9', '#FFD9A6'], group: 'Harbor' },
   custom: { name: 'Custom duel', text: 'Build both teams: any size, skill and weapon', art: ['#7A2B2B', '#E8743A', '#FFE9A8'], group: 'Harbor' },
@@ -38,11 +39,13 @@ export const MODES = {
 const TABS = { play: 'Play', shop: 'Shop', locker: 'Locker', pass: 'Passes', quests: 'Quests', career: 'Career', settings: 'Settings' };
 const PAGES = { play: playPage, locker: lockerPage, shop: shopPage, pass: passPage, quests: questsPage, career: careerPage, settings: settingsPage, teams: teamsPage, friends: friendsPage };
 const NEWS = [
-  { title: '2 v 2 with friends', text: 'Rooms for four, any teams you like, bots, chat, and a search for another pair.', go: 'friends', art: ['#1B4FA8', '#35C2E8', '#FFE27A'] },
+  { title: 'Battle royale with friends', text: 'One squad together, or squad against squad, with bots on the rest of the island.', go: 'friends', art: ['#1B4FA8', '#35C2E8', '#FFE27A'] },
   { title: 'The island grew', text: '22 new places to find, from Snowglobe Village to Mirage Oasis. And you can now build your own duel teams.', go: null, art: ['#2B63D9', '#51B7FF', '#FFE58A'] },
   { title: 'Season 1: High Tide', text: '25 tiers of outfits, gliders and emotes, with a free track.', go: 'pass', art: ['#1C0B3F', '#6A2BC2', '#E08AFF'] },
   { title: 'Fresh stock every day', text: 'Spend the Cogs you earn. No real money anywhere.', go: 'shop', art: ['#5A1B3C', '#E8653A', '#FFD27A'] },
 ];
+/** Modes that start in a room. */
+const ONLINE = { online: 'duel', onlineRoyale: 'royale' };
 let news = 0, choosing = false;
 
 export class Lobby {
@@ -97,7 +100,7 @@ export class Lobby {
 
   /** Fill the island, then load. Cancel works until the count is done. */
   find() {
-    if (settings.mode === 'online') return this.go('friends');
+    if (ONLINE[settings.mode]) { const { room } = this.app, kind = ONLINE[settings.mode]; room.wish = kind; if (room.open && room.host && !room.finding && !room.paired && !room.plan.busy) room.setPlan({ kind }); return this.go('friends'); }
     fillScreen();
     const royaleMode = !!royale.modes[settings.mode];
     if (!royaleMode) return this.app.launch(this.options());
@@ -145,7 +148,7 @@ function playPage(ui) {
   return h('div.page.home', h('div.tags', tags),
     h('div.side', newsCard(ui)),
     h('div.launch', lobby.finding ? h('div.finding', h('b', 'Filling the island'), h('span', { id: 'found', role: 'status' }, `${lobby.finding.n} of 100`), h('small', 'You and 99 bots'), h('button.btn', { id: 'cancel', onclick: () => lobby.cancel() }, 'Cancel'))
-      : [h('h1', settings.mode === 'ranked' ? 'Battle royale ranked' : m.group), h('p.skill', ranked ? `${rank.name} ${rank.within}/${rank.size}. ` : '', settings.mode === 'online' ? 'Friends, bots, or another team' : settings.mode === 'custom' ? 'Bots: as you set them' : `Bots: ${skill}`), extra,
+      : [h('h1', settings.mode === 'ranked' ? 'Battle royale ranked' : m.group), h('p.skill', ranked ? `${rank.name} ${rank.within}/${rank.size}. ` : '', ONLINE[settings.mode] ? 'Friends, bots, or another team' : settings.mode === 'custom' ? 'Bots: as you set them' : `Bots: ${skill}`), extra,
         h('button.modecard', { id: 'mode', title: m.text, onclick: () => { choosing = true; ui.refresh(); lobby.body.querySelector('.mode.on')?.focus(); } }, icon(settings.mode), h('b', m.name)),
         rules ? h('button.switch', { id: 'no-build', role: 'switch', 'data-action': 'no-build', 'aria-checked': String(settings.noBuild), title: 'Turn building off for everyone, in any battle royale mode', onclick: () => set('noBuild', !settings.noBuild) }, h('b', 'No build'), h('i')) : null,
         h('button.playbtn', { id: 'play', 'data-first': true, onclick: () => lobby.find() }, 'Play')]),
