@@ -10,7 +10,7 @@ const RAD = Math.PI / 180;
 const SOUND = { pistol: 'pistol', smg: 'smg', ar: 'ar', shotgun: 'shotgun', sniper: 'sniper' };
 
 /** `actors` may grow while the game runs. */
-export function listen({ sim, player, actors, follow, hud, water, effects, duels }) {
+export function listen({ sim, player, actors, follow, hud, water, effects, mode }) {
   const { events } = sim, actorOf = { get: (p) => actors.find((a) => a.player === p) };
   const mine = (name, tell) => events.on(name, (e) => { if (e.player === player) tell(e); });
   const to = new THREE.Vector3();
@@ -50,10 +50,10 @@ export function listen({ sim, player, actors, follow, hud, water, effects, duels
   });
   events.on('playerFell', ({ player: p, from }) => {
     if (from === player) hud.mark('fell');
-    if (p === player && !duels.active) hud.banner('Knocked out', 2.4);
+    if (p === player && !mode.duels.active) hud.banner('Knocked out', 2.4);
   });
 
   events.on('roundReady', ({ round }) => hud.banner(`Round ${round}`, combat.duel.countdownSeconds));
   events.on('roundStarted', () => hud.banner('Fight!', 0.9));
-  events.on('roundOver', ({ winner, reason }) => hud.banner(winner < 0 ? 'A draw. Go again' : `${winner === 0 ? (duels.custom ? 'Your team takes the round' : 'You take the round') : duels.custom ? 'The other team takes the round' : `${SALVAGERS[actorOf.get(duels.foe.player).who]} takes the round`}${reason === 'time' ? ' on time' : ''}`, combat.duel.afterSeconds));
+  events.on('roundOver', ({ winner, reason }) => hud.banner(winner < 0 ? 'A draw. Go again' : `${winner === 0 ? (mode.duels.custom ? 'Your team takes the round' : 'You take the round') : mode.duels.custom ? 'The other team takes the round' : `${mode.duels.name ?? SALVAGERS[actorOf.get(mode.duels.foe.player).who]} takes the round`}${reason === 'time' ? ' on time' : ''}`, combat.duel.afterSeconds));
 }

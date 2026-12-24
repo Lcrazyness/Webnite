@@ -176,7 +176,7 @@ function tallyMode(stats, mode, counts) {
 
 /**
  * A duel is over: keep it in the career. Level and rank are handled by applyResult.
- * @param {{mode: 'casual' | 'rankedDuel' | 'custom', won: boolean, score: number[], sides: number[], elims: number, damage: number, heads: number, shots: number, hits: number, seconds: number, xp: number, at: number}} r
+ * @param {{mode: 'casual' | 'rankedDuel' | 'custom' | 'online', won: boolean, score: number[], sides: number[], elims: number, damage: number, heads: number, shots: number, hits: number, seconds: number, xp: number, at: number}} r
  */
 export function finishDuel(profile, r) {
   const stats = { ...profile.stats };

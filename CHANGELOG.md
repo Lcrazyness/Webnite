@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.12.0 (2026-12-22): Duel a friend
+
+### Added
+- Online duels against a real person. Friends in the lobby makes a room with a five-character code, or joins one. The host picks the weapon and the rounds.
+- Your own movement and shots never wait for the internet. The host's computer keeps health, rounds and score, and refuses hits the weapon could not have made.
+- Position updates go straight between the two computers where the network allows it, and through the room server where it does not.
+- Short connection drops are repaired during the match. A hidden tab keeps the match running, and the menu no longer stops it.
+- Rematches when both agree, and online duels in the career page. They give XP but never change rank.
+- `server/`, a small room server for Render's free plan, and `render.yaml` to set it up. The dev server runs it by itself.
+
 ## 0.11.0 (2026-12-24): First-person viewmodels and Skip Plantain
 
 ### Added

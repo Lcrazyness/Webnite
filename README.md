@@ -1,6 +1,6 @@
 # WEBNITE
 
-A battle royale for the browser. You and 99 bots drop from an airship onto an island almost 2 kilometres across, loot, build, drive and fight until one team is left. It runs fully on your computer; there is no online play yet.
+A battle royale for the browser. You and 99 bots drop from an airship onto an island almost 2 kilometres across, loot, build, drive and fight until one team is left. Battle royale is against bots and runs fully on your computer. Duels can also be played online against a friend.
 
 - **Play now:** open `playable/WEBNITE.html`, or https://lcrazyness.github.io/Webnite/
 - **Modes:** Solo, Duos, Trios, Squads and Ranked Solo, each with a No build switch. Duels, custom duels with teams you build yourself, and free practice are there too.
@@ -16,6 +16,22 @@ npm run dev
 ```
 
 Open the address it prints. `npm run build` writes static files to `dist/`. `npm run build:single` writes `playable/WEBNITE.html`, one file that runs when you double-click it.
+
+## Play a friend
+
+Press Friends in the lobby. One of you makes a room and gets a five-character code; the other types it on the same website. Any mix of Chromebooks and PCs works, with nothing to install. The faster computer should make the room, and slow ones should turn on Low detail there.
+
+The room server introduces the two players and passes their messages along. It sleeps after 15 quiet minutes, so the first room of the day can take about a minute.
+
+### Put the room server online (once, free)
+
+`server/` runs on Render's free plan. `render.yaml` holds the settings.
+
+1. Sign up at https://render.com with GitHub. Do not add a card: without one, going over the free limits pauses the server instead of costing money.
+2. Open https://render.com/deploy?repo=https://github.com/Lcrazyness/Webnite and approve it. Or choose New, Web Service, this repository, with root directory `server`, build command `npm install --omit=dev`, start command `npm start` and the Free plan.
+3. Compare the address it gets with `server` in `config/online.json`. If they differ, change the file (keep `wss://` in front and `/online` at the end).
+
+`npm run dev` runs a room server by itself, so nothing is needed while developing.
 
 ## On a phone or tablet
 
@@ -40,6 +56,8 @@ Set `CHROMIUM_PATH` to use a browser you already have.
 | Folder | Holds |
 |---|---|
 | `shared/` | Game rules, collision and level data. No rendering, so a server can run it |
+| `server/` | The room server for online duels |
+| `src/net/` | The connection between two players, and online duels |
 | `src/` | Rendering, input, camera and menus |
 | `config/` | Every tuning number for movement, combat, bots, ranks and the camera |
 | `tools/blender/` | Python scripts that build the character models |

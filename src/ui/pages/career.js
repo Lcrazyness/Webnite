@@ -6,7 +6,7 @@ import { store } from '../../core/store.js';
 import { bannerOf } from '../cards.js';
 import { clock, h, icon, ordinal } from '../dom.js';
 
-const ROYALE = Object.keys(royale.modes).filter((m) => m !== 'zero'), DUELS = { casual: 'Duel', rankedDuel: 'Ranked duel', custom: 'Custom duel' }, ALL = [...ROYALE, ...Object.keys(DUELS)];
+const ROYALE = Object.keys(royale.modes).filter((m) => m !== 'zero'), DUELS = { casual: 'Duel', rankedDuel: 'Ranked duel', custom: 'Custom duel', online: 'Duel a friend' }, ALL = [...ROYALE, ...Object.keys(DUELS)];
 const nameOf = (m) => DUELS[m] ?? royale.modes[m]?.name ?? m;
 const VIEWS = { all: ['All modes', 'star', ALL], royale: ['Battle royale', 'storm', ROYALE], ...Object.fromEntries(ROYALE.map((m) => [m, [nameOf(m), m, [m]]])), duels: ['All duels', 'casual', Object.keys(DUELS)], ...Object.fromEntries(Object.keys(DUELS).map((m) => [m, [nameOf(m), m, [m]]])) };
 const SORTS = { at: 'Newest', elims: 'Most eliminations', heads: 'Most headshots', damage: 'Most damage' };
