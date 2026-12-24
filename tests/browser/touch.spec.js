@@ -95,7 +95,7 @@ test('a battle royale played with fingers', async ({ page }) => {
 
   // Upright, the match waits.
   await page.setViewportSize({ width: 390, height: 844 });
-  await expect(page.locator('#sideways')).toBeVisible(); expect(await me(page, 'app.paused')).toBe(true);
+  await expect(page.locator('#sideways')).toBeVisible(); await expect.poll(() => me(page, 'app.paused')).toBe(true);
   await page.setViewportSize({ width: 844, height: 390 });
   await expect(page.locator('#sideways')).toBeHidden(); await expect.poll(() => me(page, 'app.paused')).toBe(false);
 

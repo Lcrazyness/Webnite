@@ -3,6 +3,7 @@
   "types": { "outfit": "Outfits", "back": "Back bling", "pick": "Pickaxes", "glider": "Gliders", "contrail": "Contrails", "emote": "Emotes", "wrap": "Wraps", "banner": "Banners", "loading": "Loading screens" },
   "items": [
     { "id": "odile", "type": "outfit", "name": "Odile Varga", "rarity": 1, "from": "start", "who": "odile", "about": "Fastest boots on the salvage line." },
+    { "id": "wren", "type": "outfit", "name": "Wren Calloway", "rarity": 3, "from": "start", "who": "wren", "about": "Flies into the storm to see what it is made of." },
     { "id": "bartholomew", "type": "outfit", "name": "Bartholomew Kest", "rarity": 2, "from": "shop", "price": 800, "who": "bartholomew", "about": "Captain without a ship. For now." },
     { "id": "juno", "type": "outfit", "name": "Juno Amadi", "rarity": 2, "from": "shop", "price": 800, "who": "juno", "about": "If it is broken, Juno fixed it. Or broke it." },
     { "id": "tobin", "type": "outfit", "name": "Tobin Lund", "rarity": 2, "from": "shop", "price": 800, "who": "tobin", "about": "Has a map for everywhere he should not be." },

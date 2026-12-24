@@ -34,9 +34,11 @@ class Builder:
     def __init__(self):
         self.verts, self.weights, self.outline = [], [], []
         self.faces, self.colours, self.glow = [], [], []
+        self.shades = []        # one brightness per corner, or None
+        self.airs = []          # how much of the baked shade a face takes
 
-    def add(self, verts, faces, colour, weight, outline=1.0, glow=0.0):
-        """colour: hex or fn(face_index, centre)->hex. weight: bone name or fn(pos)->dict."""
+    def add(self, verts, faces, colour, weight, outline=1.0, glow=0.0, shade=None, air=1.0):
+        """colour: hex or fn(face_index, centre)->hex. weight: bone name or fn(pos)->dict. shade: fn(pos)->brightness."""
         base = len(self.verts)
         for p in verts:
             self.verts.append(p)
@@ -47,6 +49,8 @@ class Builder:
             c = colour(i, np.mean([verts[k] for k in f], axis=0)) if callable(colour) else colour
             self.colours.append(srgb(c))
             self.glow.append(glow)
+            self.airs.append(air)
+            self.shades.append([shade(verts[k]) for k in f] if shade else None)
 
     def triangles(self):
         return sum(len(f) - 2 for f in self.faces)

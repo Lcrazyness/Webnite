@@ -1,13 +1,12 @@
 # Changelog
 
-## Unreleased: First-person camera
+## 0.10.0 (2026-12-24): Wren Calloway, first person and render distance
 
 ### Added
+- Wren Calloway, a storm chaser and the first of a finer kind of character: a sculpted face, combed two-tone hair, a coat with swinging tails, layered armour, and soft shade in the folds. She is an original WEBNITE character and is in every locker for free.
+- Wren can be picked as a duel opponent. Battle royale bots do not wear her, to keep big matches quick.
+- `tools/blender/hero.py`, for building more characters this way.
 - Toggle first-person view with P by default in matches, or choose another key in Settings > Controls. First-person renders the chosen character's own skinned arms and hands with the equipped weapon held by the same animated rig; the full character remains intact in third-person. Ping now defaults to the middle mouse button.
-
-## Unreleased: Adjustable render distance
-
-### Added
 - Five render-distance levels in Video settings, from Very low to Epic. Level 5 is the default. The setting scales island scenery and player models; simulation and distant-player hit testing continue independently of what is drawn.
 
 ## 0.9.0 (2026-12-23): More island, sharper bots, your own duel teams

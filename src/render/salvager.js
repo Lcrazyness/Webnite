@@ -10,10 +10,11 @@ export const SALVAGERS = {
   bartholomew: 'Bartholomew Kest',
   juno: 'Juno Amadi',
   tobin: 'Tobin Lund',
+  wren: 'Wren Calloway',
 };
 
 /** Skin tones, so outfit colours never change a face. */
-const SKINS = { odile: ['#C98B5E', '#B4714A'], bartholomew: ['#D9A27E', '#C57F61'], juno: ['#7C4A33', '#643827'], tobin: ['#EBBE98', '#DA9576'] };
+const SKINS = { odile: ['#C98B5E', '#B4714A'], bartholomew: ['#D9A27E', '#C57F61'], juno: ['#7C4A33', '#643827'], tobin: ['#EBBE98', '#DA9576'], wren: ['#B9744F', '#BC5F4A'] };
 const sources = new Map();
 
 /**

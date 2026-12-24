@@ -19,6 +19,10 @@
     "tobin": {
       "style": "The planner", "about": "Shoots, moves, and shoots from somewhere else. Falls back when hurt.",
       "range": 17, "nerve": 0.6, "cover": 0.7, "burst": 1.05, "pause": 0.28, "strafe": 0.85, "jump": 0.06, "slide": 0.2, "flank": 0.6, "aims": 0.75, "crouch": 0.25, "steady": 0.62, "roam": 1
+    },
+    "wren": {
+      "style": "The storm chaser", "about": "Circles wide, jumps often and picks her moment.", "hero": true,
+      "range": 14, "nerve": 0.7, "cover": 0.45, "burst": 0.95, "pause": 0.28, "strafe": 0.7, "jump": 0.22, "slide": 0.45, "flank": 0.75, "aims": 0.55, "crouch": 0.1, "steady": 0.85, "roam": 0.85
     }
   }
 }
