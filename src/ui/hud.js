@@ -35,7 +35,7 @@ export class Hud {
     if (!camera) return;
     this.numbers = this.numbers.filter((n) => { const age = this.time - n.at, at = this.#screen(n.x, n.y + age * 0.5, n.z, camera); if (age > 1 || !at) { n.el.remove(); return false; } n.el.style.transform = `translate(${at[0]}px,${at[1]}px)`; n.el.style.opacity = Math.min(1, (1 - age) * 2.5); return true; });
     while (this.tags.length < mates.length) { const el = document.createElement('span'); el.className = 'mate'; $('tags').append(el); this.tags.push(el); }
-    this.tags.forEach((el, i) => { const a = mates[i], at = a?.player.alive && this.#screen(a.drawn.x, a.drawn.y + 2.2, a.drawn.z, camera); el.hidden = !at; if (at) { el.textContent = SALVAGERS[a.who]; el.style.transform = `translate(${at[0]}px,${at[1]}px) translate(-50%,-100%)`; } });
+    this.tags.forEach((el, i) => { const a = mates[i], at = a?.player.alive && this.#screen(a.drawn.x, a.drawn.y + 2.2, a.drawn.z, camera); el.hidden = !at; if (at) { el.textContent = a.label ?? SALVAGERS[a.who]; el.style.transform = `translate(${at[0]}px,${at[1]}px) translate(-50%,-100%)`; } });
   }
 
   toggleDebug() { this.debugOn = !this.debugOn; $('debug').hidden = !this.debugOn; }

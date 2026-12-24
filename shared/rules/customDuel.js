@@ -9,7 +9,7 @@ export const WHO = ['any', ...Object.keys(people.people)];
 export const SKILLS = { level: ['Like my level', null], easy: ['Easy', 0.08], normal: ['Normal', 0.35], hard: ['Hard', 0.65], expert: ['Expert', 0.92] };
 /** Every gun that shoots straight. The rocket needs an island to blow up. */
 export const GUNS = Object.keys(guns.types).filter((t) => !guns.types[t].projectile);
-export const ROUNDS = [1, 2, 3, 5], SECONDS = [45, 90, 150, 240];
+export const ROUNDS = [1, 2, 3, 5, 10], SECONDS = [45, 90, 150, 240];
 export const gunName = (type) => guns.types[type].name;
 /** A gun as an item, in its best everyday rarity. */
 export function gunItem(type) { const r = guns.types[type].rarities, spec = { ...guns.base, ...guns.types[type] }; return { kind: 'gun', type, rarity: r.length ? r[Math.floor((r.length - 1) / 2)] : 1, ammo: spec.magazine }; }

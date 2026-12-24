@@ -6,7 +6,7 @@ import { store } from '../../core/store.js';
 import { bannerOf } from '../cards.js';
 import { clock, h, icon, ordinal } from '../dom.js';
 
-const ROYALE = Object.keys(royale.modes).filter((m) => m !== 'zero'), DUELS = { casual: 'Duel', rankedDuel: 'Ranked duel', custom: 'Custom duel', online: 'Duel a friend' }, ALL = [...ROYALE, ...Object.keys(DUELS)];
+const ROYALE = Object.keys(royale.modes).filter((m) => m !== 'zero'), DUELS = { casual: 'Duel', rankedDuel: 'Ranked duel', custom: 'Custom duel', online: 'Online duel' }, ALL = [...ROYALE, ...Object.keys(DUELS)];
 const nameOf = (m) => DUELS[m] ?? royale.modes[m]?.name ?? m;
 const VIEWS = { all: ['All modes', 'star', ALL], royale: ['Battle royale', 'storm', ROYALE], ...Object.fromEntries(ROYALE.map((m) => [m, [nameOf(m), m, [m]]])), duels: ['All duels', 'casual', Object.keys(DUELS)], ...Object.fromEntries(Object.keys(DUELS).map((m) => [m, [nameOf(m), m, [m]]])) };
 const SORTS = { at: 'Newest', elims: 'Most eliminations', heads: 'Most headshots', damage: 'Most damage' };
@@ -25,7 +25,7 @@ export function careerPage({ refresh, go, scroll }) {
   const [title, , modes] = VIEWS[view], fights = modes.some((m) => DUELS[m]), island = modes.some((m) => !DUELS[m]);
   const stat = (name, value) => h('div', h('b', value), h('span', name)), show = (id) => { view = id; refresh(); };
   const recent = profile.history.filter((m) => modes.includes(m.mode)).sort((a, b) => (b[sort] ?? 0) - (a[sort] ?? 0)).slice(0, 40);
-  const table = h('div.history', { 'data-scroll': `history-${view}` }, recent.map((m) => { const duel = !!DUELS[m.mode], won = duel ? m.won : m.place === 1; return h(`div${won ? '.won' : ''}`, h('b', duel ? (m.won ? 'Won' : 'Lost') : ordinal(m.place)), h('span', nameOf(m.mode) + (m.noBuild ? ', no build' : '') + (duel ? ` ${m.score.join(':')}${m.mode === 'custom' ? `, ${m.sides.join(' v ')}` : ''}` : '')), h('span', `${m.elims} elim${m.elims === 1 ? '' : 's'}`), h('span', m.heads === undefined ? '' : `${m.heads} head`), h('span', `${n(m.damage)} dmg`), h('span', clock(m.seconds)), h('span', `+${m.xp} XP`)); }));
+  const table = h('div.history', { 'data-scroll': `history-${view}` }, recent.map((m) => { const duel = !!DUELS[m.mode], won = duel ? m.won : m.place === 1; return h(`div${won ? '.won' : ''}`, h('b', duel ? (m.won ? 'Won' : 'Lost') : ordinal(m.place)), h('span', nameOf(m.mode) + (m.noBuild ? ', no build' : '') + (duel ? ` ${m.score.join(':')}${['custom', 'online'].includes(m.mode) ? `, ${m.sides.join(' v ')}` : ''}` : '')), h('span', `${m.elims} elim${m.elims === 1 ? '' : 's'}`), h('span', m.heads === undefined ? '' : `${m.heads} head`), h('span', `${n(m.damage)} dmg`), h('span', clock(m.seconds)), h('span', `+${m.xp} XP`)); }));
   scroll(table);
   return h('div.page.career', { 'aria-label': 'Career' },
     h('section.sheet.me', h('header', h('button.plain', { title: 'Change banner', 'aria-label': 'Change banner', onclick: () => go('locker', 'banner') }, bannerOf(itemOf(profile.equipped.banner), p.level)), h('label', h('small', 'Your name'), h('input', { type: 'text', maxlength: 16, value: profile.name, 'data-keep': 'name', onchange: (e) => { store.set({ ...store.profile, name: e.target.value.trim().slice(0, 16) || 'Salvager' }); refresh(); } }))),

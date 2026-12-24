@@ -38,7 +38,7 @@ class App {
     this.input = new Input(stage.renderer.domElement, (a) => this.#action(a));
     this.touch = new TouchControls({ input: this.input, act: (a) => this.#action(a) });
     this.paused = false; this.sharp = 1;
-    this.room = new Room({ start: (plan, id) => this.launch({ kind: 'online', plan, id, mate: this.room.mate }), stopped: (why) => this.#stopped(why) });
+    this.room = new Room({ start: (plan) => this.launch({ kind: 'online', plan }), stopped: (why) => this.#stopped(why) });
     this.loop = new Loop(STEP, () => this.mode.step(), (dt, alpha) => {
       this.input.pollPad((b) => this.#pad(b)); this.mode?.draw(dt, alpha, this.loop.paused);
       this.touch.update(this.playing && !this.paused && !this.held && !this.launching ? this.mode.touchState : { on: false });
@@ -92,7 +92,7 @@ class App {
     this.input.setActive(true); // Asks for the mouse while the click still counts.
     this.lobby.hide(); $('pause').hidden = true;
     music(false);
-    const name = options.kind === 'royale' ? MODES[options.mode].name : options.kind === 'online' ? `You against ${options.mate.name}` : options.kind === 'explore' ? 'Free practice' : options.custom ? 'Custom duel' : options.ranked ? 'Ranked duel' : 'Duel';
+    const name = options.kind === 'royale' ? MODES[options.mode].name : options.kind === 'online' ? (options.plan.fighters.length > 2 ? 'Team duel' : 'Online duel') : options.kind === 'explore' ? 'Free practice' : options.custom ? 'Custom duel' : options.ranked ? 'Ranked duel' : 'Duel';
     const bar = curtain(name, options.kind === 'royale' ? 'Loading the island and 99 bots' : 'Loading the harbor', itemOf(store.profile.equipped.loading).colors);
     bar(0.3); await breathe(); await breathe();
     if (options.kind === 'royale') this.#enter(this.royale, options); else { this.harbor ??= new HarborMode(this); this.#enter(this.harbor, options); }
@@ -110,7 +110,7 @@ class App {
 
   /** An online match ended because someone left or the connection went. */
   #stopped(why) {
-    this.harbor.online.stop();
+    this.harbor.online.stop(); this.room.finished();
     if (this.launching) { setTimeout(() => this.#stopped(why), 200); return; }
     if (!this.playing || this.options.kind !== 'online') return;
     this.toLobby('friends');
@@ -152,7 +152,7 @@ class App {
     const host = $('pause'), leave = this.mode.leaveCosts || 'Return to lobby', refresh = () => this.#drawPause(true);
     host.hidden = false;
     host.replaceChildren(withSettings ? h('div.wrap', settingsSheet({ refresh, changed: () => this.changed(), input: this.input }), h('button.btn.yellow', { onclick: () => this.#drawPause(false) }, 'Back'))
-      : h('div.panel', h('h1', this.mode.live ? 'Menu' : 'Paused'), h('p', this.mode.live ? `The match goes on while this is open, and ${this.room.mate?.name ?? 'your friend'} can still hit you.` : 'Every opponent is a bot, so the match waits for you.'), h('button.btn.yellow', { id: 'resume', onclick: () => this.resume() }, 'Resume'), h('button.btn', { onclick: () => this.#drawPause(true) }, 'Settings'), h('button.btn', { id: 'leave', onclick: () => this.toLobby() }, leave)));
+      : h('div.panel', h('h1', this.mode.live ? 'Menu' : 'Paused'), h('p', this.mode.live ? `The match goes on while this is open, and the others can still hit you.` : 'Every opponent is a bot, so the match waits for you.'), h('button.btn.yellow', { id: 'resume', onclick: () => this.resume() }, 'Resume'), h('button.btn', { onclick: () => this.#drawPause(true) }, 'Settings'), h('button.btn', { id: 'leave', onclick: () => this.toLobby() }, leave)));
     if (!withSettings) $('resume').focus();
   }
 

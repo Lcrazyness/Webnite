@@ -109,7 +109,7 @@ export class TouchControls {
     this.root.style.setProperty('--touch', settings.touchSize);
     const put = (key, want) => { if (e[key].hidden === want) e[key].hidden = !want; };
     put('fire', free && (!building || s.edit)); put('aim', free && !building && s.gun); put('reload', free && !building && s.gun); put('crouch', free && !building);
-    put('jump', true); put('grapple', s.kind === 'harbor'); put('bag', royale); put('emote', royale); put('ping', royale);
+    put('jump', true); put('grapple', s.kind === 'harbor'); put('bag', royale); put('emote', royale || !!s.chat); put('ping', royale);
     put('build', royale && s.canBuild && free); put('turn', !!s.build); put('material', !!s.build); put('edit', royale && s.canBuild && free && building);
     for (const p of PIECES) { put(p, !!s.build); e[p].classList.toggle('on', s.build === p); }
     e.build.classList.toggle('on', building); e.aim.classList.toggle('on', input.held.has('aim')); e.crouch.classList.toggle('on', input.held.has('crouch'));

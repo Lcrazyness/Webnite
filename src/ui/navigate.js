@@ -1,6 +1,6 @@
 // Moving around the menus with arrow keys or a controller.
 const seen = (el) => el.offsetParent !== null && !el.disabled && getComputedStyle(el).visibility !== 'hidden';
-const root = () => document.querySelector('.modal') ?? document.querySelector('#summary') ?? document.querySelector('#pause:not([hidden])') ?? document.querySelector('#result:not([hidden])') ?? document.querySelector('.wheel:not([hidden])') ?? document.querySelector('.bagsheet:not([hidden])') ?? document.querySelector('#lobby:not([hidden])');
+const root = () => document.querySelector('.modal') ?? document.querySelector('#summary') ?? document.querySelector('#pause:not([hidden])') ?? document.querySelector('#result:not([hidden])') ?? document.querySelector('#matchchat .talk:not([hidden])') ?? document.querySelector('.wheel:not([hidden])') ?? document.querySelector('.bagsheet:not([hidden])') ?? document.querySelector('#lobby:not([hidden])');
 
 /** Focus the closest control in a direction. @returns {boolean} whether something moved */
 export function moveFocus(dx, dy) {

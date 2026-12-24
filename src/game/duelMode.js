@@ -58,6 +58,7 @@ export class DuelMode {
     for (const b of bots) {
       const { actor, plan, side } = b, face = plan.who === 'any' ? this.pickWho(random) : plan.who, foes = side ? mine : theirs, persona = createPersona(face, random);
       if (actor.who !== face) actor.wear(face);
+      actor.label = null;
       actor.player.weapon.equip(gunItem(plan.gun));
       if (['shotgun', 'smg'].includes(actor.player.weapon.spec.class)) persona.range *= 0.55; // Short guns go in close.
       this.bots[b.i].seat.active = true;
