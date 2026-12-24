@@ -5,9 +5,9 @@ const NOW = Date.UTC(2026, 11, 22, 12);
 const result = (more = {}) => ({ mode: 'solo', place: 40, teams: 100, seconds: 180, elims: 2, damage: 250, heads: 1, opened: 3, mats: 0, built: 0, healed: 1, places: 1, revives: 0, at: NOW, ...more });
 
 describe('profile', () => {
-  it('starts with exactly one outfit', () => {
+  it('starts with one salvager and the hero, wearing the salvager', () => {
     const p = freshProfile();
-    expect(p.owned.filter((id) => itemOf(id).type === 'outfit')).toEqual(['odile']);
+    expect(p.owned.filter((id) => itemOf(id).type === 'outfit')).toEqual(['odile', 'wren']);
     expect(kitOf(p.equipped).who).toBe('odile');
   });
   it('every catalog item can be earned or bought, and ids are unique', () => {

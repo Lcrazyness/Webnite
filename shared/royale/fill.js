@@ -7,7 +7,7 @@ import { Bot } from './bot.js';
 import { names } from './names.js';
 
 export function fillWithBots(match, skill) {
-  const random = createRandom(match.seed * 31 + 7), list = names(match.size, random), people = Object.keys(PEOPLE);
+  const random = createRandom(match.seed * 31 + 7), list = names(match.size, random), people = Object.keys(PEOPLE).filter((who) => !PEOPLE[who].hero); // Heroes are too finely made to draw by the dozen.
   while (match.players.length < match.size) {
     const n = match.players.length, spread = (random() + random() - 1) * 2 * royale.bots.skillSpread * Math.min(1, 0.35 + skill * 1.6), withPerson = match.players.some((p) => !p.brain && p.team === Math.floor(n / match.mode.team)), k = withPerson ? clamp(0.8 + spread, 0.7, 1) : clamp(skill + spread, 0.02, 1); // Your own teammates are always good company.
     let bot;

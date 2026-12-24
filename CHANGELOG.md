@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.10.0 (2026-12-24): Wren Calloway
+
+### Added
+- Wren Calloway, a storm chaser and the first of a finer kind of character: a sculpted face, combed two-tone hair, a coat with swinging tails, layered armour, and soft shade in the folds. She is an original WEBNITE character and is in every locker for free.
+- Wren can be picked as a duel opponent. Battle royale bots do not wear her, to keep big matches quick.
+- `tools/blender/hero.py`, for building more characters this way.
+
 ## 0.9.0 (2026-12-23): More island, sharper bots, your own duel teams
 
 ### Added
