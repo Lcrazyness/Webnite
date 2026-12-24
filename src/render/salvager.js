@@ -11,13 +11,13 @@ export const SALVAGERS = {
   juno: 'Juno Amadi',
   tobin: 'Tobin Lund',
   wren: 'Wren Calloway',
-  pip: 'Pip Pitaya',
+  skip: 'Skip Plantain',
 };
 
 /** Skin tones, so outfit colours never change a face. */
-const SKINS = { odile: ['#C98B5E', '#B4714A'], bartholomew: ['#D9A27E', '#C57F61'], juno: ['#7C4A33', '#643827'], tobin: ['#EBBE98', '#DA9576'], wren: ['#B9744F', '#BC5F4A'], pip: ['#FFF6F0', '#FFD3E2'] };
+const SKINS = { odile: ['#C98B5E', '#B4714A'], bartholomew: ['#D9A27E', '#C57F61'], juno: ['#7C4A33', '#643827'], tobin: ['#EBBE98', '#DA9576'], wren: ['#B9744F', '#BC5F4A'], skip: ['#FFF6D8', '#FFF0B0'] };
 /** How much further back a round body carries its back bling, in metres. */
-export const BACK_ROOM = { pip: 0.075 };
+export const BACK_ROOM = { skip: 0.055 };
 const sources = new Map();
 
 /** Only the character's own arm surfaces, for first person. The full model stays whole. */

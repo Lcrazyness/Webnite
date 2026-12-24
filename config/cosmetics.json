@@ -4,7 +4,7 @@
   "items": [
     { "id": "odile", "type": "outfit", "name": "Odile Varga", "rarity": 1, "from": "start", "who": "odile", "about": "Fastest boots on the salvage line." },
     { "id": "wren", "type": "outfit", "name": "Wren Calloway", "rarity": 3, "from": "start", "who": "wren", "about": "Flies into the storm to see what it is made of." },
-    { "id": "pip", "type": "outfit", "name": "Pip Pitaya", "rarity": 4, "from": "shop", "price": 2000, "who": "pip", "about": "Dragon by name, fruit by nature. Do not call him a snack." },
+    { "id": "skip", "type": "outfit", "name": "Skip Plantain", "rarity": 4, "from": "shop", "price": 2000, "who": "skip", "about": "Runs the only ferry that slips on purpose." },
     { "id": "bartholomew", "type": "outfit", "name": "Bartholomew Kest", "rarity": 2, "from": "shop", "price": 800, "who": "bartholomew", "about": "Captain without a ship. For now." },
     { "id": "juno", "type": "outfit", "name": "Juno Amadi", "rarity": 2, "from": "shop", "price": 800, "who": "juno", "about": "If it is broken, Juno fixed it. Or broke it." },
     { "id": "tobin", "type": "outfit", "name": "Tobin Lund", "rarity": 2, "from": "shop", "price": 800, "who": "tobin", "about": "Has a map for everywhere he should not be." },
@@ -23,8 +23,8 @@
     { "id": "tank", "type": "back", "name": "Twin Tanks", "rarity": 2, "from": "shop", "price": 500, "shape": "tank" },
     { "id": "wings", "type": "back", "name": "Gull Wings", "rarity": 3, "from": "pass", "shape": "wings" },
 
-    { "id": "pitaya-half", "type": "back", "name": "Other Half", "rarity": 3, "from": "shop", "price": 800, "shape": "pitaya", "about": "He says it is not a relative." },
-    { "id": "pitaya-pick", "type": "pick", "name": "Seed Splitter", "rarity": 3, "from": "shop", "price": 1200, "shape": "pitaya", "about": "Juicy on impact." },
+    { "id": "banana-crate", "type": "back", "name": "Ship's Stores", "rarity": 3, "from": "shop", "price": 800, "shape": "banana", "about": "Distant cousins, mostly." },
+    { "id": "banana-pick", "type": "pick", "name": "Bunch Breaker", "rarity": 3, "from": "shop", "price": 1200, "shape": "banana", "about": "Five a day, swung hard." },
     { "id": "salvage", "type": "pick", "name": "Salvage Pick", "rarity": 0, "from": "start", "shape": "salvage" },
     { "id": "anchor", "type": "pick", "name": "Anchor Axe", "rarity": 1, "from": "shop", "price": 500, "shape": "anchor" },
     { "id": "swordfish", "type": "pick", "name": "Swordfish", "rarity": 2, "from": "shop", "price": 800, "shape": "swordfish" },
@@ -37,8 +37,8 @@
     { "id": "storm", "type": "glider", "name": "Stormrider", "rarity": 3, "from": "pass", "shape": "storm" },
     { "id": "umbrella", "type": "glider", "name": "Victor's Parasol", "rarity": 4, "from": "win", "shape": "umbrella", "about": "For winning a battle royale." },
 
-    { "id": "pitaya-sail", "type": "glider", "name": "Slice of Sky", "rarity": 3, "from": "shop", "price": 1200, "shape": "pitaya", "about": "One very large serving." },
-    { "id": "juice", "type": "contrail", "name": "Juice Trail", "rarity": 2, "from": "shop", "price": 500, "colors": ["#E92C7E", "#FF9CC2", "#D6F06A", "#33202F"] },
+    { "id": "banana-boat", "type": "glider", "name": "Banana Boat", "rarity": 3, "from": "shop", "price": 1200, "shape": "banana", "about": "Not rated for water. Fine for sky." },
+    { "id": "peelout", "type": "contrail", "name": "Peel Out", "rarity": 2, "from": "shop", "price": 500, "colors": ["#FFD21F", "#FFF6D8", "#FFB01F", "#8A5A2B"] },
 
     { "id": "plain", "type": "contrail", "name": "Vapor", "rarity": 0, "from": "start", "colors": ["#FFFFFF", "#DCEFFF"] },
     { "id": "bubbles", "type": "contrail", "name": "Bubbles", "rarity": 1, "from": "pass", "colors": ["#7FE0F2", "#C8F6FF", "#4FB8E8"] },
@@ -52,7 +52,7 @@
     { "id": "bow", "type": "emote", "name": "Curtain Call", "rarity": 1, "from": "level", "level": 5, "move": "bow" },
     { "id": "windmill", "type": "emote", "name": "Windmill", "rarity": 2, "from": "pass", "move": "windmill" },
 
-    { "id": "jelly", "type": "emote", "name": "Jelly Legs", "rarity": 2, "from": "shop", "price": 800, "move": "jelly", "about": "Wobble first, clap later." },
+    { "id": "jelly", "type": "emote", "name": "Banana Wobble", "rarity": 2, "from": "shop", "price": 800, "move": "jelly", "about": "Wobble first, clap later." },
 
     { "id": "none", "type": "wrap", "name": "Factory Finish", "rarity": 0, "from": "start", "color": null },
     { "id": "candy", "type": "wrap", "name": "Candy", "rarity": 1, "from": "shop", "price": 300, "color": "#FF6FA8" },
@@ -60,9 +60,9 @@
     { "id": "royal", "type": "wrap", "name": "Royal Violet", "rarity": 2, "from": "shop", "price": 500, "color": "#7A3FF2" },
     { "id": "gold", "type": "wrap", "name": "Gold Leaf", "rarity": 3, "from": "pass", "color": "#FFC629" },
 
-    { "id": "pitaya-wrap", "type": "wrap", "name": "Fresh Rind", "rarity": 2, "from": "shop", "price": 500, "color": "#E92C7E" },
-    { "id": "b-fruit", "type": "banner", "name": "Ripe", "rarity": 2, "from": "shop", "price": 200, "icon": "fruit", "color": "#D11F6B" },
-    { "id": "l-fruit", "type": "loading", "name": "Orchard Evening", "rarity": 2, "from": "shop", "price": 300, "colors": ["#3B0F3F", "#E0327F", "#FFD9A0"] },
+    { "id": "banana-wrap", "type": "wrap", "name": "Banana Skin", "rarity": 2, "from": "shop", "price": 500, "color": "#FFE04A" },
+    { "id": "b-fruit", "type": "banner", "name": "Ripe", "rarity": 2, "from": "shop", "price": 200, "icon": "fruit", "color": "#E3A008" },
+    { "id": "l-fruit", "type": "loading", "name": "Golden Harbor", "rarity": 2, "from": "shop", "price": 300, "colors": ["#12355B", "#F2A51E", "#FFF1B8"] },
 
     { "id": "b-anchor", "type": "banner", "name": "Anchor", "rarity": 0, "from": "start", "icon": "anchor", "color": "#2F86E8" },
     { "id": "b-star", "type": "banner", "name": "Star", "rarity": 0, "from": "level", "level": 2, "icon": "star", "color": "#F0A020" },
@@ -75,7 +75,7 @@
     { "id": "l-sunset", "type": "loading", "name": "Copper Sunset", "rarity": 1, "from": "shop", "price": 200, "colors": ["#5A1B3C", "#E8653A", "#FFD27A"] }
   ],
   "bundles": [
-    { "id": "pip-bundle", "name": "Pip Pitaya Bundle", "always": true, "items": ["pip", "pitaya-pick", "pitaya-half", "pitaya-sail", "juice", "jelly", "pitaya-wrap", "b-fruit", "l-fruit"], "price": 5000 },
+    { "id": "skip-bundle", "name": "Skip Plantain Bundle", "always": true, "items": ["skip", "banana-pick", "banana-crate", "banana-boat", "peelout", "jelly", "banana-wrap", "b-fruit", "l-fruit"], "price": 5000 },
     { "id": "reef", "name": "Reef Runner Bundle", "items": ["odile-night", "shell", "ray"], "price": 2200 },
     { "id": "workshop", "name": "Workshop Bundle", "items": ["juno", "tank", "sparks"], "price": 1200 },
     { "id": "captain", "name": "Captain's Table Bundle", "items": ["bartholomew", "anchor", "l-sunset"], "price": 1200 }

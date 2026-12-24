@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.11.0 (2026-12-24): First-person viewmodels and Skip Plantain
+
+### Added
+- First person now has proper viewmodels: your character's own arms holding the gun, pickaxe or heal, drawn over the world so they never poke into walls. They sway, bob, kick, reload, swap, lower while sprinting and line the sights up with the crosshair when you aim. Swimming, climbing, gliding, diving and grappling have their own hands.
+- Skip Plantain, a half-peeled banana who runs a ferry. An original WEBNITE character.
+- The Skip Plantain Bundle, 5,000 Cogs, always at the top of the item shop: outfit, Bunch Breaker pickaxe, Ship's Stores back bling, Banana Boat glider, Peel Out contrail, Banana Wobble emote, Banana Skin wrap, Ripe banner and Golden Harbor loading screen. Each can also be bought alone.
+- Items inside any shop bundle can be clicked to preview them.
+
+### Fixed
+- Arms and guns were missing from the picture in first person.
+
 ## 0.10.0 (2026-12-24): Wren Calloway, first person and render distance
 
 ### Added

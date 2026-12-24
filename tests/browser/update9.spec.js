@@ -75,16 +75,19 @@ test('P toggles first-person view without interrupting the match', async ({ page
   await lobby(page);
   await playMode(page, 'solo');
   expect(await page.evaluate(() => window.webnite.mode.follow.firstPerson)).toBe(false);
+  await page.waitForFunction(() => window.webnite.match?.ship?.time > 3, null, { timeout: 60000 });
+  await page.evaluate(() => { const { match, player, app } = window.webnite, { places, terrain } = app.view.island, at = places.find((q) => q.id === 'village'), x = at.x + 14, z = at.z - 18; match.jump(player); player.teleport([x, terrain.at(x, z) + 0.3, z], 0); player.state = 'ground'; player.health.protected = true; });
   const before = await page.evaluate(() => window.webnite.match.sim.ticks);
   await page.keyboard.press('KeyP');
   await expect.poll(() => page.evaluate(() => window.webnite.mode.follow.firstPerson)).toBe(true);
-  expect(await page.evaluate(() => {
+  await expect.poll(() => page.evaluate(() => {
     const actor = window.webnite.mode.you, { view } = actor;
+    if (!view?.ready) return false;
     // The arms and what they hold are drawn on their own, inside the picture; the body only throws a shadow.
     const at = view.held.position;
     return view.held.visible && view.arms.meshes.every((m) => m.geometry.index.count > 0) && Math.abs(at.y) < at.z && Math.abs(at.x) < at.z
       && actor.salvager.bodyMeshes.every((m) => !m.visible || !m.material.colorWrite);
-  })).toBe(true);
+  }), { timeout: 15000 }).toBe(true);
   await page.waitForTimeout(700);
   expect(await page.evaluate(() => window.webnite.match.sim.ticks)).toBeGreaterThan(before);
   await page.keyboard.press('KeyP');
