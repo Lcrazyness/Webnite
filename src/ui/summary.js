@@ -9,7 +9,7 @@ export function hideSummary() { open?.remove(); open = null; }
 
 export function showSummary(r, { again, lobby, watch }) {
   hideSummary();
-  const { result: s, profile, before } = r, now = profile.progress, was = before.progress, won = s.place === 1, { online } = r, ends = online?.needed(), close = (f) => () => { hideSummary(); f(); };
+  const { result: s, profile, before } = r, now = profile.progress, was = before.progress, won = s.place === 1, { online } = r, close = (f) => () => { hideSummary(); f(); };
   const stat = (name, value) => h('div', h('b', value), h('span', name));
   const fill = h('i', { style: { transform: `scaleX(${r.levels ? 0 : was.xp / needed(was.level)})` } });
   open = h(`section#summary${won ? '.won' : ''}`, { role: 'dialog', 'aria-label': 'Match results' },
@@ -18,8 +18,8 @@ export function showSummary(r, { again, lobby, watch }) {
       h('div.numbers', stat('Eliminations', s.elims), stat('Damage', Math.round(s.damage)), stat('Headshots', s.heads), stat('Survived', clock(s.seconds)), stat('Chests', s.opened), stat('Built', s.built)),
       h('div.gains', h('div.level', h('b', `Level ${now.level}`), h('div.track', fill), h('span', `+${r.xp} XP`)), h('div.cogs', icon('cog'), h('b', `+${r.cogs}`)), r.points !== undefined && s.ranked ? h('div.rankline', icon('star'), h('b', `${rankOf(now.points).name} ${rankOf(now.points).within}/100  ${r.points >= 0 ? '+' : ''}${r.points}`)) : null),
       r.unlocked.length ? h('p.unlocked', 'New in your locker: ', h('b', r.unlocked.map((id) => itemOf(id).name).join(', '))) : null,
-      h('p.note', online ? `Played online${online.names.length ? ` with ${online.names.join(', ')}` : ''} and ${online.bots} bots.${ends ? ' This computer runs the match: going back ends it for the others.' : ''}` : `Everyone you faced was a bot, skill ${r.tier}.`),
-      h('footer', online ? null : h('button.btn', { id: 'sum-lobby', onclick: close(lobby) }, 'Return to lobby'), watch ? h('button.btn', { id: 'sum-watch', onclick: close(watch) }, 'Spectate') : null, h('button.btn.yellow', { id: 'sum-again', onclick: close(again) }, online ? (ends ? 'End the match' : 'Back to the room') : 'Play again'))));
+      h('p.note', online ? `Played online${online.names.length ? ` with ${online.names.join(', ')}` : ''}: ${online.people} real players and ${online.bots} bots.` : `Everyone you faced was a bot, skill ${r.tier}.`),
+      h('footer', h('button.btn', { id: 'sum-lobby', onclick: close(lobby) }, 'Return to lobby'), watch ? h('button.btn', { id: 'sum-watch', onclick: close(watch) }, 'Spectate') : null, h('button.btn.yellow', { id: 'sum-again', onclick: close(again) }, 'Play again'))));
   document.body.append(open);
   open.querySelector('#sum-again').focus({ preventScroll: true });
   requestAnimationFrame(() => requestAnimationFrame(() => { fill.style.transform = `scaleX(${now.xp / needed(now.level)})`; }));

@@ -21,7 +21,7 @@ import { Stage } from './render/stage.js';
 import { setupThumbs } from './render/thumbs.js';
 import { Water } from './render/water.js';
 import { MatchChat } from './ui/chat.js';
-import { ask, curtain, liftCurtain } from './ui/dialog.js';
+import { ask, curtain, liftCurtain, toast } from './ui/dialog.js';
 import { $, h } from './ui/dom.js';
 import { Lobby, MODES } from './ui/lobby.js';
 import { padMenu } from './ui/navigate.js';
@@ -39,7 +39,7 @@ class App {
     this.input = new Input(stage.renderer.domElement, (a) => this.#action(a));
     this.touch = new TouchControls({ input: this.input, act: (a) => this.#action(a) });
     this.paused = false; this.sharp = 1;
-    this.room = new Room({ start: (plan) => this.launch({ kind: 'online', plan }), stopped: (why) => this.#stopped(why) });
+    this.room = new Room({ start: (plan) => this.launch({ kind: 'online', plan }), stopped: (why) => this.#stopped(why), alone: (o, note) => this.#alone(o, note) });
     this.chat = new MatchChat(this.room, { opened: (on) => { if (this.playing && !this.paused && !this.held) this.input.freeze(on); if (!on) this.mode?.chatClosed?.(); }, emote: (id) => this.mode.emoted?.(id) });
     this.loop = new Loop(STEP, () => this.mode.step(), (dt, alpha) => {
       this.input.pollPad((b) => this.#pad(b)); this.mode?.draw(dt, alpha, this.loop.paused);
@@ -87,7 +87,7 @@ class App {
   async launch(options) {
     if (this.launching) return;
     this.launching = true;
-    if (options.kind !== 'online') this.room.leave();
+    if (options.kind !== 'online' || options.plan.kind === 'royale') this.room.setDoing('playing');
     hideResult(); document.querySelectorAll('.modal').forEach((m) => m.remove());
     this.options = options;
     fillScreen(); stayAwake(true);
@@ -95,8 +95,8 @@ class App {
     this.lobby.hide(); $('pause').hidden = true;
     music(false);
     const island = options.kind === 'royale' || options.plan?.kind === 'royale';
-    const name = options.kind === 'royale' ? MODES[options.mode].name : options.kind === 'online' && island ? `${MODES[options.plan.mode].name} with friends` : options.kind === 'online' ? (options.plan.fighters.length > 2 ? 'Team duel' : 'Online duel') : options.kind === 'explore' ? 'Free practice' : options.custom ? 'Custom duel' : options.ranked ? 'Ranked duel' : 'Duel';
-    const bar = curtain(name, island ? `Loading the island and ${(options.plan?.players ?? 100) - (options.plan?.fighters.length ?? 1)} bots` : 'Loading the harbor', itemOf(store.profile.equipped.loading).colors);
+    const name = options.kind === 'royale' ? MODES[options.mode].name : options.kind === 'online' && island ? MODES[options.plan.mode].name : options.kind === 'online' ? (options.plan.fighters.length > 2 ? 'Team duel' : 'Online duel') : options.kind === 'explore' ? 'Free practice' : options.custom ? 'Custom duel' : options.ranked ? 'Ranked duel' : 'Duel';
+    const bar = curtain(name, island ? `${options.plan ? `${options.plan.fighters.length} real players and ` : ''}${100 - (options.plan?.fighters.length ?? 1)} bots on the island` : 'Loading the harbor', itemOf(store.profile.equipped.loading).colors);
     bar(0.3); await breathe(); await breathe();
     if (island) this.#enter(this.royale, options); else { this.harbor ??= new HarborMode(this); this.#enter(this.harbor, options); }
     bar(0.8); await breathe();
@@ -111,18 +111,31 @@ class App {
     this.#held();
   }
 
+  /** Nobody else was looking, or the server cannot be reached: the same mode, with bots in every other place. */
+  #alone({ mode, noBuild }, note = '') {
+    if (this.playing || this.launching) return;
+    this.launch({ kind: 'royale', mode, noBuild });
+    toast(note ? 'The online server did not answer, so everyone else is a bot' : 'Nobody else was looking, so everyone else is a bot');
+  }
+  /** Straight into the next match of the same kind. */
+  again(options) {
+    this.toLobby();
+    if (options.mode === 'ranked') this.launch({ ...options, seed: undefined }); else this.lobby.find();
+  }
+
   /** An online match ended because someone left or the connection went. */
   #stopped(why) {
     if (this.launching) { setTimeout(() => this.#stopped(why), 200); return; }
     this.harbor?.online.stop(); this.room.finished();
     if (!this.playing || this.options.kind !== 'online') return;
     const kept = this.mode === this.royale && this.royale.counts;
-    this.toLobby('friends');
+    this.toLobby(this.mode === this.royale ? 'play' : 'friends');
     ask({ title: 'The match ended', text: `${why} ${kept ? 'What you did until then counts.' : 'Nothing was recorded.'}`, yes: 'OK', no: null });
   }
 
   toLobby(page = 'play') {
-    if (page === 'play' && this.mode?.live) page = 'friends';
+    if (page === 'play' && this.mode === this.harbor && this.mode?.live) page = 'friends';
+    this.room.setDoing('lobby');
     this.loop.unseen(false);
     hideSummary();
     this.playing = false; this.paused = false; stayAwake(false); document.documentElement.classList.remove('playing');
@@ -206,10 +219,13 @@ async function start() {
     // Let go of the keys when the page is hidden, and stop the match.
     document.addEventListener('visibilitychange', () => { if (document.hidden) app.pause(); });
     if (import.meta.env.DEV) window.webnite = { app, store, settings, get player() { return app.mode.player; }, get duels() { return app.harbor?.duels; }, get match() { return app.royale.match; }, get mode() { return app.mode; } };
-    app.toLobby();
+    // A party link: #party=ABCDE
+    const code = /^#party=([A-Z2-9]{5})$/i.exec(location.hash)?.[1];
+    if (code) { history.replaceState(null, '', location.pathname + location.search); app.room.join(code); }
+    app.toLobby(code ? 'friends' : 'play');
     app.loop.start();
     $('boot').remove();
-    $('play')?.focus();
+    document.getElementById('play')?.focus();
     const gl = stage.renderer.getContext(), info = gl.getExtension('WEBGL_debug_renderer_info'), card = info ? String(gl.getParameter(info.UNMASKED_RENDERER_WEBGL)) : '';
     if (!navigator.webdriver && /swiftshader|llvmpipe|software|basic render/i.test(card)) ask({ title: 'Hardware acceleration is off', text: 'Your browser is drawing without the graphics chip, so the game will be very slow. Turn on graphics acceleration in the browser settings, then restart the browser.', yes: 'OK', no: null });
   } catch (e) { console.error(e); fail(`The game could not start. ${e.message}`); }

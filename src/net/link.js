@@ -3,7 +3,7 @@
 import online from '../../config/online.json' with { type: 'json' };
 
 const OPENING = 100000, REJOIN = 24000; // Milliseconds: a sleeping server needs about a minute; a dropped seat is kept for 25 seconds.
-/** Seats from here on belong to a room of strangers found by the search. */
+/** Seats from here on belong to people outside your party. */
 export const STRANGERS = 4;
 
 /** Where rooms are. While developing, the dev server runs them itself. */
@@ -60,10 +60,10 @@ class Line {
 export class Link {
   /**
    * @param {{make?: boolean, code?: string, version: string, tell: (what: string, data?: any) => void, url?: string, Socket?: typeof WebSocket, Peer?: typeof RTCPeerConnection | null}} o
-   * `tell` hears: waking, room, up, down, closed, refused, finding, matched, parted; joined, left, lost and back with a seat; event, shout and state with a seat and what was said.
+   * `tell` hears: waking, room, up, down, closed, refused, finding, matched, parted; queue, alone, match, judge, gone; joined, left, lost and back with a seat; event, shout and state with a seat and what was said.
    */
   constructor({ make = false, code = '', version, tell, url = address(), Socket = globalThis.WebSocket, Peer = globalThis.RTCPeerConnection }) {
-    Object.assign(this, { tell, url, Socket, Peer, first: make ? { t: 'make', v: version } : { t: 'join', v: version, code }, code: null, token: null, seat: -1, pair: null, ended: false, states: 0 });
+    Object.assign(this, { tell, url, Socket, Peer, first: make ? { t: 'make', v: version } : { t: 'join', v: version, code }, code: null, token: null, seat: -1, lead: 0, match: 0, judge: -1, pair: null, ended: false, states: 0 });
     /** @type {Map<number, Line>} */
     this.lines = new Map();
     this.began = performance.now();
@@ -107,22 +107,29 @@ export class Link {
     if (m.t === 'room') {
       clearTimeout(this.waker);
       if (m.p !== online.protocol) return this.#end('refused', 'oldserver');
-      Object.assign(this, { code: m.code, token: m.token, seat: m.seat, lost: 0 });
+      Object.assign(this, { code: m.code, token: m.token, seat: m.seat, lead: m.lead, lost: 0 });
       if (!m.again) { this.pair = m.pair; for (const s of m.mates) this.#add(s); return this.tell('room', m); }
       // Whoever came or went while this player was away.
+      if (this.match && m.match !== this.match) { this.quit(); this.tell('dropped'); }
       const parted = !!this.pair && !m.pair;
       if (parted) this.#part();
       for (const l of [...this.lines.values()]) if (!m.mates.some((s) => s.uid === l.uid)) { this.#drop(l.seat); this.tell('left', { seat: l.seat }); }
       const fresh = m.mates.filter((s) => { const l = this.lines.get(s.seat); if (l) l.here = s.here; return !l; });
       for (const l of this.lines.values()) l.resend();
       this.tell('up');
+      if (this.match && m.judge !== this.judge) { this.judge = m.judge; this.tell('judge', { seat: m.judge }); }
       this.tell('finding', { on: m.finding });
-      if (m.pair && !this.pair) { this.pair = m.pair; for (const s of fresh) this.#add(s); this.tell('matched', m.pair); } else for (const s of fresh) { this.#add(s); this.tell('joined', s); }
+      if (m.pair && !this.pair) { this.pair = m.pair; for (const s of fresh) this.#add(s); this.tell('matched', m.pair); } else for (const s of fresh) if (s.seat < STRANGERS || m.pair) { this.#add(s); this.tell('joined', s); }
     } else if (m.t === 'no') this.#end('refused', m.why);
     else if (m.t === 'closed') this.#end('closed', m.why ?? 'left');
-    else if (m.t === 'joined') { this.#add(m); this.tell('joined', m); } else if (m.t === 'left') { this.#drop(m.seat); this.tell('left', m); } else if (m.t === 'back' || m.t === 'lost') { const l = this.lines.get(m.seat); if (!l) return; l.here = m.t === 'back'; if (l.here) l.resend(); this.tell(m.t, m); } else if (m.t === 'finding') this.tell('finding', m);
-    else if (m.t === 'matched') { this.pair = { first: m.first }; for (const s of m.mates) if (s.seat >= STRANGERS) this.#add(s); this.tell('matched', m); } else if (m.t === 'parted') this.#part();
+    else if (m.t === 'joined') { this.#add(m); this.tell('joined', m); } else if (m.t === 'left') { if (m.lead !== undefined && m.seat < STRANGERS) this.lead = m.lead; this.#drop(m.seat); this.tell('left', m); } else if (m.t === 'back' || m.t === 'lost') { const l = this.lines.get(m.seat); if (!l) return; l.here = m.t === 'back'; if (l.here) l.resend(); this.tell(m.t, m); } else if (m.t === 'finding') this.tell('finding', m);
+    else if (m.t === 'queue' || m.t === 'alone' || m.t === 'gone') this.tell(m.t, m);
+    else if (m.t === 'judge') { this.judge = m.seat; this.tell('judge', m); } else if (m.t === 'match') { this.match = m.id; this.judge = m.judge; for (const s of m.people) if (s.seat >= STRANGERS) this.#add(s); this.tell('match', m); }
+    else if (m.t === 'matched') { this.pair = { first: m.first, lead: m.lead }; for (const s of m.mates) if (s.seat >= STRANGERS) this.#add(s); this.tell('matched', m); } else if (m.t === 'parted') this.#part();
   }
+
+  /** Done with the battle royale: the strangers in it are gone. */
+  quit() { if (!this.match) return; this.ask({ t: 'quit', id: this.match }); this.match = 0; this.judge = -1; for (const seat of [...this.lines.keys()]) if (seat >= STRANGERS) this.#drop(seat); }
 
   #part() { this.pair = null; for (const seat of [...this.lines.keys()]) if (seat >= STRANGERS) this.#drop(seat); this.tell('parted'); }
 

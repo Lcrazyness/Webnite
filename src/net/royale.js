@@ -1,6 +1,6 @@
-// A battle royale on several computers. The host's computer runs the whole match: bots, loot, storm, health and who is out.
+// A battle royale on several computers. One computer, the host, runs the whole match: bots, loot, storm, health and who is out.
 // Everyone else has a copy of the island that only changes when the host says so. Each computer moves its own player and
-// decides what its own shots meet; the host checks every hit before it counts.
+// decides what its own shots meet; the host checks every hit before it counts. If the host leaves, another computer takes over.
 import items from '../../config/items.json' with { type: 'json' };
 import online from '../../config/online.json' with { type: 'json' };
 import royale from '../../config/royale.json' with { type: 'json' };
@@ -14,7 +14,7 @@ import { clamp } from '../../shared/sim/math.js';
 import { createRandom } from '../../shared/sim/random.js';
 import { Clock, packCrowd, Track, unpackCrowd } from './crowd.js';
 
-const PATIENCE = 90, SEND = Math.max(1, Math.round(60 / online.royaleStatesPerSecond)), LETTER = 11000; // Characters in one message; the server takes 16 KB.
+const PATIENCE = 45, SEND = Math.max(1, Math.round(60 / online.royaleStatesPerSecond)), LETTER = 11000; // Characters in one message; the server takes 16 KB.
 const short = (v) => Math.round(v * 100) / 100, num = (v, most = 5000) => (Number.isFinite(v) && Math.abs(v) <= most ? v : 0), point = (a) => (Array.isArray(a) && a.length === 3 && a.every((n) => Number.isFinite(n) && Math.abs(n) < 5000) ? a : null);
 const IDLE = { moveX: 0, moveZ: 0, yaw: 0, pitch: 0, jump: false, sprint: false, crouch: false, aim: false, fire: false, reload: false, use: false, aimAt: null, shootAt: null };
 const MOST_HELD = { ammo: (t) => guns.ammo[t]?.most, mat: (t) => items.mats[t] && items.matMost };
@@ -51,7 +51,8 @@ export class OnlineRoyale {
     for (const [seat, p] of this.seats) { p.remote = seat; p.track = new Track({ now: this.now, clock: this.clocks.get(seat), judge: this.judging }); }
     match.events.on('weaponFired', (e) => this.#shot(e));
     if (this.judging) this.#lead(); else this.#copy();
-    room.match = this;
+    room.match = this; this.missed = new Set();
+    for (const seat of room.island?.left ?? []) this.gone(seat);
     if (!room.open) setTimeout(() => { if (!this.over && !this.ended) room.app.stopped('The room closed.'); });
   }
 
@@ -135,6 +136,7 @@ export class OnlineRoyale {
   /** A guest wants to do something. Everything is checked before it happens. */
   #ask(seat, k, d) {
     const { match } = this, p = this.seats.get(seat);
+    if (k === 'want' && p) return this.#want(seat, d);
     if (!p || p.remote === undefined || p.out) return;
     const near = (o, r) => Math.hypot(o.x - p.position.x, o.z - p.position.z) < r, budget = this.budgets.get(seat);
     if (k === 'take') { const drop = match.ground.all.get(d); if (!drop || !match.canAct(p) || !near(drop, 5)) return; match.ground.take(drop); this.#write(seat, ['got', drop.item]); }
@@ -196,15 +198,73 @@ export class OnlineRoyale {
   gone(seat) {
     const p = this.seats.get(seat);
     if (!p || this.over) return;
-    if (!this.judging) return; // The host says what happens.
+    if (!this.judging) { this.missed.add(seat); return; } // The host says what happens.
     this.seats.delete(seat); this.letters.delete(seat); this.ready.delete(seat); this.watched.delete(seat);
     this.#lone(p);
     this.all('bot', this.#i(p));
     this.say(leftText(p));
-    if (this.ended) return;
+    if (!this.ended) this.#animate(p);
+  }
+  /** Give a player a bot's mind. */
+  #animate(p) {
     const { match } = this, random = createRandom((match.seed + this.#i(p) * 97) >>> 0), who = Object.keys(PEOPLE).find((k) => !PEOPLE[k].hero), bot = new Bot({ match, player: p, skill: 0.8, ability: createAbility(0.8), persona: createPersona(who, random), random });
     p.persona ??= who; match.sim.actors.get(p.id).think = (_p, dt) => bot.step(p, dt);
     if (p.state === 'ride') p.state = 'ground'; else if (!p.aboard && !p.knocked && p.state !== 'dive' && p.state !== 'glide') p.state = 'air';
+  }
+  /** The server chose another computer to run the match, because the last one left. */
+  lead() {
+    const { room, match, me } = this;
+    if (this.over || this.judge === room.judge) return;
+    this.judge = room.judge; this.bag = null;
+    if (this.ended) return;
+    if (!room.judging) { for (const p of match.players) if (p !== me && p.remote === -1) p.track = new Track({ now: this.now, clock: this.clocks.get(this.judge) }); return; }
+    this.judging = true; match.asks = null;
+    delete match.pace.step; delete match.pace.noise;
+    for (const p of match.players) {
+      delete p.hurt;
+      if (p.remote >= 0) { p.track.judge = true; continue; }
+      if (p === me) continue;
+      this.#lone(p);
+      if (p.out) continue;
+      if (!p.brain?.command) this.#animate(p); else if (!p.aboard) { p.brain.target = { x: p.position.x, z: p.position.z }; p.brain.yaw = p.lookYaw; if (!p.knocked && !['dive', 'glide', 'swim'].includes(p.state)) p.state = 'ground'; }
+      // What bots carried was never sent; what they held was seen.
+      const { ammo, mats } = p.inventory;
+      for (const t in ammo) ammo[t] = Math.max(ammo[t], Math.round(guns.ammo[t].most * 0.2));
+      for (const t in mats) mats[t] = Math.max(mats[t], 60);
+    }
+    match.supplyAt = match.supplyAt.filter((t) => t > match.time + 5);
+    this.#lead();
+    if (!match.hold) { for (const seat of this.seats.keys()) this.ready.add(seat); this.#sync(); }
+    this.led = match.time;
+    for (const seat of this.missed) this.gone(seat);
+    this.missed.clear();
+  }
+  /** The last host's final words may not have reached everyone: make all copies like this one. */
+  #sync() {
+    const { ground, building, chests, things, players } = this.match, part = (list, n) => { const out = []; for (let i = 0; i < list.length; i += n) out.push(list.slice(i, i + n)); return out.length ? out : [[]]; };
+    const drops = part([...ground.all.keys()].sort((a, b) => a - b), 1200);
+    drops.forEach((ids, i) => this.all('sync', 'd', i ? ids[0] : 0, drops[i + 1]?.[0] ?? ground.next, ids));
+    const keys = part([...building.pieces.keys()], 400);
+    keys.forEach((k, i) => this.all('sync', 'p', i, keys.length, k));
+    this.all('sync', 'c', 0, 0, chests.filter((c) => c.open && !c.falling).map((c) => c.id));
+    this.all('sync', 'x', 0, 0, things.filter((t) => t.broken).map((t) => t.index));
+    this.all('sync', 'o', 0, 0, players.flatMap((p, i) => (p.out ? [i] : [])));
+  }
+  /** A guest compares its copy with the new host's. */
+  #compare(what, a, b, list) {
+    const { match } = this, has = new Set(list), { ground, building } = match;
+    if (what === 'd') { for (const d of [...ground.all.values()]) if (d.id >= a && d.id < b && !has.has(d.id)) ground.take(d); const d = list.filter((id) => !ground.all.has(id)); if (d.length) this.#request('want', { d }); }
+    else if (what === 'p') { this.known = a ? this.known ?? new Set() : new Set(); for (const k of list) this.known.add(k); if (a < b - 1) return; for (const k of [...building.pieces.keys()]) if (!this.known.has(k)) building.lose(k); const p = [...this.known].filter((k) => !building.pieces.has(k)); if (p.length) this.#request('want', { p }); }
+    else if (what === 'c') { for (const c of match.chests) if (has.has(c.id)) c.open = true; }
+    else if (what === 'x') { for (const i of list) if (match.things[i]) match.breakThing(match.things[i]); }
+    else if (what === 'o') { for (const i of list) { const p = this.#p(i); if (p && !p.out) match.strikeOut(p, null, { how: '' }); } const o = match.players.flatMap((p, i) => (p.out && !has.has(i) ? [i] : [])); if (o.length) this.#request('want', { o }); }
+  }
+  #want(seat, d) {
+    const { match } = this, list = (l) => (Array.isArray(l) ? l.slice(0, 400) : []);
+    for (const id of list(d?.d)) { const drop = match.ground.all.get(id); if (drop) this.#write(seat, ['d', drop]); }
+    for (const k of list(d?.p)) { const piece = match.building.pieces.get(k); if (piece) this.#write(seat, ['b', Math.max(0, match.players.findIndex((p) => p.id === piece.owner)), piece]); }
+    // Someone the last host had put out, just before it left.
+    if (match.time - (this.led ?? -99) < 12) for (const i of list(d?.o)) { const p = this.#p(i); if (p?.brain && !p.out) { p.hurt(1e4, { pierce: true, how: 'storm' }); if (!p.out) p.hurt(1e4, { pierce: true, how: 'storm' }); } }
   }
   #lone(p) { p.person = false; p.remote = undefined; p.track = null; p.using = null; p.swing = 0; p.emote = null; }
 
@@ -222,7 +282,7 @@ export class OnlineRoyale {
     }
     this.pains = new Map();
     me.hurt = function (amount, { how = '' } = {}) { if (!this.safe && this.alive && amount > 0 && how !== 'bled out') { const key = this.state === 'ground' || this.state === 'slide' ? 'fell' : ''; self.pains.set(key, (self.pains.get(key) ?? 0) + amount); } };
-    match.events.on('rocketFired', ({ player, dir, spec }) => { if (player === me) this.#request('rocket', { dir: [dir.x, dir.y, dir.z], rarity: spec.rarity }); });
+    match.events.on('rocketFired', ({ player, dir, spec }) => { if (player === me && !this.judging) this.#request('rocket', { dir: [dir.x, dir.y, dir.z], rarity: spec.rarity }); });
   }
   #request(k, d) {
     if (k === 'heal') this.me.healed = this.match.time;
@@ -291,6 +351,7 @@ export class OnlineRoyale {
     else if (k === 'gift') events.emit('shared', { player: p(), to: me, item: b });
     else if (k === 'spot') events.emit('spotted', { player: p(), at: { x: b[0], y: b[1], z: b[2] } });
     else if (k === 'bot') { const o = p(); if (!o) return; for (const [seat, q] of this.seats) if (q === o) this.seats.delete(seat); o.remote = -1; o.brain ??= {}; o.emote = null; o.person = false; o.track = new Track({ now: this.now, clock: this.clocks.get(this.judge) }); this.say(leftText(o)); }
+    else if (k === 'sync') { if (Array.isArray(d)) this.#compare(a, b, c, d); }
     else if (k === 'c') this.#time(a, b, c, d, e);
   }
   #rocket(p, at, dir, rarity) { if (!p) return; const spec = specOf('rocket', rarity); if (p.track) Object.assign(p.position, { x: at[0], y: at[1], z: at[2] }); this.match.events.emit('rocketFired', { player: p, spec, dir: { x: dir[0], y: dir[1], z: dir[2] } }); }
@@ -313,8 +374,7 @@ export class OnlineRoyale {
   #shot({ player: p, spec, rays }) {
     if (this.over || p.remote !== undefined) return;
     const { link } = this.room, d = { id: this.id, i: this.#i(p), g: spec.type, r: rays.map(({ to, normal, target, head }) => [[short(to.x), short(to.y), short(to.z)], normal ? [normal.x, normal.y, normal.z].map(short) : 0, target ? (head ? 2 : 1) : 0]) };
-    if (!this.judging) { link?.shout('shot', d); return; }
-    for (const [seat, q] of this.seats) { const eye = (q.out && this.watched.get(seat)) || q, far = Math.hypot(eye.position.x - p.position.x, eye.position.z - p.position.z); if (far < 170 || rays.some((r) => r.target === q)) link?.shoutTo(seat, 'shot', d); }
+    for (const [seat, q] of this.seats) { if (!this.judging && seat === this.judge) { link?.shoutTo(seat, 'shot', d); continue; } const eye = (q.out && this.watched.get(seat)) || q, far = Math.hypot(eye.position.x - p.position.x, eye.position.z - p.position.z); if (far < 170 || rays.some((r) => r.target === q)) link?.shoutTo(seat, 'shot', d); }
   }
 
   step() {
@@ -335,7 +395,9 @@ export class OnlineRoyale {
     if (match.hold && this.ticks % 60 === 1) { this.#request('ready', { layout: this.layout() }); this.say('Waiting for the others'); if ((this.waited += 1) > PATIENCE + 15) room.app.stopped('The host did not start the match.'); }
     if (this.ticks % 12 === 0) for (const [how, amount] of this.pains) { this.pains.delete(how); if (amount > 0.01) this.#request('ouch', { amount, how }); }
     if (this.ticks % 20 === 0) this.#tellBag();
-    if (this.ticks % SEND === 0) { const w = this.watching(), v = me.vehicle, i = v?.riders[0] === me ? match.vehicles.all.indexOf(v) : -1; link?.state([this.id, Math.round(this.now()), packCrowd(me.out || me.aboard ? [] : [[this.#i(me), me]]), i >= 0 ? [ride(v, i)] : [], w ? this.#i(w) : -1]); }
+    if (this.ticks % SEND === 0) { const w = this.watching(), v = me.vehicle, i = v?.riders[0] === me ? match.vehicles.all.indexOf(v) : -1, news = [this.id, Math.round(this.now()), packCrowd(me.out || me.aboard ? [] : [[this.#i(me), me]]), i >= 0 ? [ride(v, i)] : [], w ? this.#i(w) : -1], slow = Math.floor(this.ticks / SEND) % 12 === 0;
+      // The host and whoever is near or watching hears often, the rest once a second.
+      for (const [seat, p] of this.seats) { const eye = (p.out && this.watched.get(seat)) || p; if (seat === this.judge || slow || p.team === me.team || eye === me || Math.hypot(eye.position.x - me.position.x, eye.position.z - me.position.z) < 200) link?.stateTo(seat, news); } }
   }
 
   /** Wait until every island is loaded, but not for ever. */
@@ -360,8 +422,10 @@ export class OnlineRoyale {
       if (chief && v.riders[0]?.remote >= 0 && v.riders[0] !== from) continue; // Their driver tells us.
       v.far = { x: r[1], y: r[2], z: r[3], yaw: r[4], pitch: r[5], roll: r[6], speed: clamp(r[7], -60, 60), steer: r[8], age: 0 };
     }
-    if (chief) { if (point([...(Array.isArray(last) ? last : []), 0]) && !(match.time - (this.me.healed ?? -9) < 0.6) && !this.me.out && this.me.alive) { if (last[0] > 0) this.me.health.now = last[0]; this.me.health.armor = Math.max(0, last[1]); } } else if (this.judging) { const w = this.#p(last); if (w && !w.out) this.watched.set(seat, w); }
+    if (chief) { if (point([...(Array.isArray(last) ? last : []), 0]) && !(match.time - (this.me.healed ?? -9) < 0.6) && !this.me.out && this.me.alive) { if (last[0] > 0) this.me.health.now = last[0]; this.me.health.armor = Math.max(0, last[1]); } } else if (this.judging) { this.#watches(seat, last); } else this.#watches(seat, last);
   }
+
+  #watches(seat, i) { const w = this.#p(i); if (w && !w.out) this.watched.set(seat, w); else this.watched.delete(seat); }
 
   shout(k, d, seat) {
     if (this.over || !d) return;
@@ -393,7 +457,7 @@ export class OnlineRoyale {
   stop() {
     if (this.over) return;
     const { room } = this, last = room.matches === this.id; // Or has the next match begun?
-    if (!this.ended && last) room.link?.send('quit');
+    if (this.judging && last) this.#post(); // So nothing that happened here is lost.
     this.over = true;
     if (room.match === this) room.match = null;
     this.match.asks = null;

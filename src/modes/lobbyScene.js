@@ -56,6 +56,9 @@ export class LobbyScene {
   /** Try something on. Buying and equipping are separate. */
   wear(kit) { this.kit = kit; this.seats[0].wear(kit.who, kit); this.extraShape = null; }
 
+  /** Dress the party beside you. */
+  gather(kits) { this.party = 1 + kits.length; kits.forEach((kit, i) => { const key = JSON.stringify(kit), seat = this.seats[i + 1]; if (seat && seat.worn !== key) { seat.worn = key; seat.wear(kit.who, kit); } }); }
+
   /** Show one catalog item in the middle of the stage; null goes back to what you wear. */
   preview(id) {
     const item = id && itemOf(id), kit = kitOf(store.profile.equipped), me = this.seats[0].player;

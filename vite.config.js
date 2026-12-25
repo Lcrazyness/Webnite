@@ -2,7 +2,7 @@ import { defineConfig } from 'vite';
 import { attachRooms } from './server/rooms.js';
 
 /** The dev server also runs the room server, on the same address, so online duels work without a second program. */
-const rooms = { name: 'webnite-rooms', configureServer(server) { if (!server.httpServer) return; const open = attachRooms(server.httpServer, { shared: true }); server.httpServer.on('close', () => open.close()); } };
+const rooms = { name: 'webnite-rooms', configureServer(server) { if (!server.httpServer) return; const open = attachRooms(server.httpServer, { shared: true, gatherMs: Number(process.env.GATHER_MS) || 6000 }); server.httpServer.on('close', () => open.close()); } };
 
 export default defineConfig({
   base: './',
