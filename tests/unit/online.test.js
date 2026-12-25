@@ -14,7 +14,7 @@ import { CENTER, HALF, yard } from '../../shared/world/yard.js';
 import { OnlineDuel } from '../../src/net/duel.js';
 import { Link } from '../../src/net/link.js';
 import { cleanSaying, Pace, PHRASES } from '../../src/net/chat.js';
-import { cleanPlan, cleanRoster, cleanSquads, freshPlan, islandProblem, placesOf, rosterOf, seatIn, sizeOf } from '../../src/net/plan.js';
+import { cleanPlan, cleanRoster, rosterOf, sizeOf } from '../../src/net/plan.js';
 import { pack, unpack } from '../../src/net/puppet.js';
 
 const pause = (ms) => new Promise((done) => setTimeout(done, ms));
@@ -50,15 +50,48 @@ describe('the room server', () => {
     expect([e, f, g].map((l) => l.heard.at(-1))).toEqual([['refused', 'full'], ['refused', 'missing'], ['refused', 'version']]);
   });
 
-  test('squads of any size find each other, but never a pair that wants a duel', async () => {
-    const s = await serve(), [a, b] = await pair(s), c = s.link({ make: true }), [d] = await pair(s);
-    await until(() => c.code);
-    d.ask({ t: 'find', on: true, kind: 'duel' }); await until(() => d.has('finding'));
-    a.ask({ t: 'find', on: true, kind: 'royale' }); await until(() => a.has('finding'));
-    c.ask({ t: 'find', on: true, kind: 'royale' });
-    await until(() => [a, b, c].every((l) => l.has('matched')));
-    expect(a.pair.first).toBe(true); expect([...c.lines.keys()].sort()).toEqual([4, 5]);
-    expect(d.has('matched')).toBe(false);
+  const party = async (s, n, o = {}) => { const list = [s.link({ make: true, ...o })]; await until(() => list[0].code); while (list.length < n) { const l = s.link({ code: list[0].code, ...o }); await until(() => l.code); list.push(l); } return list; };
+  const play = (l, mode, more = {}) => l.ask({ t: 'find', on: true, kind: 'royale', mode, noBuild: false, ...more });
+  const got = (l, w) => l.heard.filter(([x]) => x === w).at(-1)?.[1];
+
+  test('each mode has its own queue, parties stay together, and small ones are put on one team', async () => {
+    const s = await serve({ gatherMs: 500 }), [a, b] = await party(s, 2), [c] = await party(s, 1), [d] = await party(s, 1), [solo] = await party(s, 1), [bare] = await party(s, 1), [old] = await party(s, 1, { version: '0' });
+    play(b, 'trios'); play(a, 'trios'); play(c, 'trios'); play(d, 'trios'); play(solo, 'solo'); play(bare, 'trios', { noBuild: true }); play(old, 'trios');
+    await until(() => got(b, 'queue')?.n === 4);
+    expect(got(a, 'queue')).toMatchObject({ mode: 'trios', noBuild: false }); expect(got(a, 'queue').left).toBeGreaterThan(0);
+    await until(() => [a, b, c, d].every((l) => l.has('match')) && [solo, bare, old].every((l) => l.has('alone')));
+    const m = got(a, 'match'), at = (l) => got(l, 'match').people.find((p) => p.seat === l.seat).place;
+    expect([a, b, c, d].map(at)).toEqual([0, 1, 2, 3]);
+    expect(new Set([a, b, c, d].map((l) => got(l, 'match').seed)).size).toBe(1);
+    expect(m.people.map((p) => p.seat)).toEqual([0, 1, 6, 7]);
+    expect([a, c].map((l) => [...l.lines.keys()].sort())).toEqual([[1, 6, 7], [4, 5, 7]]);
+    a.send('x', 'to d', 7); d.send('x', 'to all');
+    await until(() => d.events().includes('to d') && [a, b, c].every((l) => l.events().includes('to all')));
+    expect(c.heard.find(([w]) => w === 'event')[1].seat).toBe(7);
+  });
+
+  test('a queue starts at once when it is full, and leaving it works', async () => {
+    const s = await serve({ gatherMs: 60000, people: 3 }), [a, b] = await party(s, 2), [c] = await party(s, 1), [d, e] = await party(s, 2), [big] = await party(s, 3);
+    play(big, 'duos'); play(d, 'duos'); await until(() => got(e, 'queue')?.n === 2); expect(big.has('queue')).toBe(false);
+    d.ask({ t: 'find', on: false, kind: 'royale' }); await until(() => got(e, 'queue').n === 0);
+    play(c, 'duos'); play(a, 'duos');
+    await until(() => [a, b, c].every((l) => l.has('match')));
+    expect(d.has('match')).toBe(false); expect(s.rooms.lines.size).toBe(0);
+  });
+
+  test('when whoever runs a match leaves or drops, the strongest other computer goes on', async () => {
+    const s = await serve({ gatherMs: 100, judgeMs: 150 }), [a, b] = await party(s, 2), [c] = await party(s, 1), [d] = await party(s, 1), all = [a, b, c, d];
+    all.forEach((l, i) => l.ask({ t: 'power', n: [9, 1, 5, 7][i] })); for (const l of [a, c, d]) play(l, 'squads');
+    await until(() => all.every((l) => l.has('match')));
+    expect(all.map((l) => l.judge)).toEqual([0, 0, 4, 4]);
+    a.quit(); // Back in the lobby; still in the party.
+    await until(() => [b, c, d].every((l) => l.has('judge')) && b.has('gone') && c.has('left'));
+    expect([b, c, d].map((l) => l.judge)).toEqual([7, 7, d.seat]);
+    expect([a, b].map((l) => l.lines.size)).toEqual([1, 3]);
+    const was = d.ws; d.Socket = class { constructor() { throw new Error('offline'); } }; was.close();
+    await until(() => c.judge === c.seat);
+    expect(got(b, 'judge').seat).toBe(6);
+    b.quit(); c.quit(); await until(() => s.rooms.matches.size === 1); // d is still away
   });
 
   test('two pairs that search find each other, and part again', async () => {
@@ -103,16 +136,16 @@ describe('the room server', () => {
     expect(b.events()).toEqual([0, 1, 2, 3, 4, 5]);
   });
 
-  test('leaving frees the seat, and the host leaving closes the room', async () => {
+  test('leaving frees the seat, and when the leader leaves the next one leads', async () => {
     const s = await serve(), [a, b] = await pair(s);
     b.close();
     await until(() => a.has('left'));
     const c = s.link({ code: a.code });
     await until(() => c.code);
-    a.close();
-    await until(() => c.ended);
-    expect(c.heard.at(-1)).toEqual(['closed', 'left']);
-    expect(s.rooms.rooms.size).toBe(0);
+    expect(a.lead).toBe(0); a.close();
+    await until(() => c.lead === 1);
+    expect([c.ended, c.lines.size]).toEqual([false, 0]);
+    c.close(); await until(() => s.rooms.rooms.size === 0);
   });
 
   test('guessing codes, flooding and huge messages are stopped', async () => {
@@ -139,23 +172,6 @@ describe('plans and chat', () => {
     expect(cleanRoster(rosterOf(plan))).toHaveLength(5);
     expect(cleanRoster([{ seat: 0, side: 0 }, { seat: 4, side: 1 }], true)).toEqual([{ seat: 4, side: 0 }, { seat: 0, side: 1 }]);
     for (const bad of [null, [], [{ seat: 0, side: 0 }], [{ seat: 0, side: 0 }, { seat: 0, side: 1 }], [{ seat: 0, side: 0 }, { seat: 1, side: 0 }], [{ seat: 0, side: 0 }, { seat: 1.5, side: 1 }]]) expect(cleanRoster(bad)).toBe(null);
-  });
-
-  test('squads on the island: who fits, who gets which place, and nothing invented', () => {
-    let plan = freshPlan();
-    expect(plan).toMatchObject({ kind: 'royale', mode: 'squads', players: 100 });
-    for (const seat of [1, 2, 3]) plan = seatIn(plan, seat);
-    expect(Object.values(plan.sides)).toEqual([0, 0, 0, 0]);
-    expect(islandProblem(plan)).toBe('');
-    expect(islandProblem({ ...plan, mode: 'duos' })).toContain('Duos takes 2');
-    expect(islandProblem({ ...plan, mode: 'solo' })).toBe('');
-    expect(cleanPlan({ kind: 'royale', mode: 'ranked', players: 1e9, skill: 'constructor' })).toMatchObject({ mode: 'squads', players: 100, skill: 'normal' });
-    const two = [{ seat: 0, side: 0 }, { seat: 2, side: 1 }, { seat: 1, side: 0 }];
-    expect([...placesOf(two, 'squads')]).toEqual([[0, 0], [4, 1], [1, 2]]);
-    expect([...placesOf(two, 'solo')]).toEqual([[0, 0], [1, 1], [2, 2]]);
-    expect(cleanSquads(two, true, 'squads').map((r) => r.seat)).toEqual([4, 6, 5]);
-    expect(cleanSquads([{ seat: 0, side: 0 }], false, 'squads')).toHaveLength(1);
-    for (const bad of [null, [], [{ seat: 9, side: 0 }], [{ seat: 'a', side: 0 }], [{ seat: 0, side: 2 }], [two[0], two[0]], [0, 1, 2].map((seat) => ({ seat, side: 0 }))]) expect(cleanSquads(bad, false, 'duos')).toBe(null);
   });
 
   test('strangers cannot send words of their own, and nobody can flood', () => {

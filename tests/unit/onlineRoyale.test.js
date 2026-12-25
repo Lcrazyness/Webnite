@@ -221,10 +221,53 @@ describe('online battle royale', () => {
     expect(t.stopped).toEqual([]);
   }, 60000);
 
+  test('the host leaves: another computer runs the match, and nothing in the world is lost', () => {
+    const t = island({ sides: [0, 0, 1], players: 24 }), [a, b, c] = t.games;
+    t.land(); t.run(8);
+    const s = t.at(b, 60, 40); t.at(c, s.x + 30, s.z); t.run(1);
+    b.me.inventory.mats.wood = 500; b.me.pitch = 0;
+    const piece = b.match.build(b.me, 'wall', { yaw: 0, pitch: 0, turn: 0 }, 'wood'); t.run(0.6);
+    // Something the last host did reaches only one of the others.
+    const lost = c.match.ground.all.keys().next().value; c.match.ground.take(c.match.ground.all.get(lost));
+    const extra = b.match.ground.drop({ kind: 'ammo', type: 'light', count: 5 }, s.x + 40, 5, s.z);
+    a.room.match = null; a.online.over = true;
+    for (const g of [b, c]) { g.room.judge = 1; g.room.judging = g === b; g.online.lead(); g.online.gone(0); }
+    t.run(1.5);
+    const [, m, n] = t.games.map((g) => g.match);
+    expect(m.asks).toBe(null); expect(b.online.host).toBe(true);
+    expect(n.players[0].remote).toBe(-1); expect(m.players[0].brain?.command).toBeTruthy();
+    expect(n.building.pieces.has(piece.key)).toBe(true); expect(n.ground.all.has(lost)).toBe(true); expect(n.ground.all.has(extra.id)).toBe(true);
+    const from = m.living.filter((p) => p.brain).map((p) => [p, p.position.x, p.position.z]);
+    t.run(25);
+    expect(from.filter(([p, x, z]) => p.out || Math.hypot(p.position.x - x, p.position.z - z) > 5).length).toBeGreaterThan(from.length / 2);
+    for (const p of m.living) if (p.brain && !['dive', 'glide'].includes(p.state)) { const q = n.players[m.players.indexOf(p)].position; expect(Math.hypot(q.x - p.position.x, q.z - p.position.z)).toBeLessThan(25); }
+    // Hits, loot and the end still work, now decided by the new host.
+    const hp = c.me.health.now; m.players[t.index(c)].hurt(20, { from: b.me, how: 'ar' }); t.run(0.4); expect(c.me.health.now).toBeLessThan(hp);
+    for (let k = 0; k < 2; k++) for (const p of [...m.living]) if (p !== c.me && m.players.indexOf(p) !== t.index(c) && p.team !== c.me.team) p.hurt(1e4, { pierce: true, how: 'storm' });
+    t.run(0.5);
+    expect([m.phase, n.phase]).toEqual(['over', 'over']); expect(c.me.score.place).toBe(1);
+    expect(n.players.map((p) => p.score.place)).toEqual(m.players.map((p) => p.score.place));
+    expect(t.stopped).toEqual([]);
+  }, 90000);
+
+  test('the host leaves while everyone is on the airship, or still loading', () => {
+    for (const wait of [0.2, 14]) {
+      const t = island({ sides: [0, 1, 2], players: 16, late: wait < 1 ? [2] : [] }), [a, b, c] = t.games;
+      t.run(wait);
+      a.room.match = null; a.online.over = true;
+      for (const g of [b, c]) { g.room.judge = 1; g.room.judging = g === b; g.online?.lead(); g.online?.gone(0); }
+      if (wait < 1) { c.room.island = { left: new Set([0]) }; c.open(); }
+      t.run(75);
+      expect([b, c].map((g) => g.match.phase)).toEqual(['play', 'play']);
+      expect(b.match.players.filter((p) => p.aboard)).toEqual([]); expect(c.match.players[0].remote).toBe(-1);
+      expect(t.stopped).toEqual([]);
+    }
+  }, 120000);
+
   test('strange messages never break a match', () => {
     const t = island({ sides: [0, 1] }), [a, b] = t.games;
     t.land(); t.run(0.3);
-    const kinds = ['take', 'put', 'open', 'card', 'tower', 'revive', 'vehicle', 'heal', 'jump', 'bag', 'build', 'edit', 'thing', 'rocket', 'ouch', 'hit', 'nope', 'leave'];
+    const kinds = ['take', 'put', 'open', 'card', 'tower', 'revive', 'vehicle', 'heal', 'jump', 'bag', 'build', 'edit', 'thing', 'rocket', 'ouch', 'hit', 'nope', 'leave', 'want'];
     for (const k of kinds) for (const d of [null, 5, -1, 'x', {}, [], [1, 2, 3], ['p', {}, 5], { slots: [null, 5, {}], ammo: 5 }, { kind: 'wall', i: 1e9, j: 0, q: 0, turn: 0, mat: 'wood' }, { i: 99, amount: 5 }, { i: 0, amount: 'x' }, { i: 0, amount: 5, how: 'constructor' }, { at: 'x', dir: [1, 2] }]) expect(() => a.online.event('ask', { id: 1, k, d }, 1), k).not.toThrow();
     for (const l of [[], [1], [1, 'x'], [1, 5, null, 5], [1, 5, 'AAAA', [[1]], 99], [1, 6, packCrowd([[0, a.me], [5, a.match.players[5]]]), [[0, 1, 2, 3, 4, 5, 6, 7, 8]]]]) expect(() => a.online.state(l, 1)).not.toThrow();
     for (const k of ['shot', 'ping', 'emote', 'x']) for (const d of [null, 5, {}, { id: 1, i: 1, g: 'ar', r: [null, [5], [[1, 2, 'x']]] }, { id: 1, at: [1] }]) expect(() => { a.online.shout(k, d, 1); b.online.shout(k, d, 0); }).not.toThrow();

@@ -6,7 +6,8 @@ export default defineConfig({
   timeout: 90_000,
   expect: { timeout: 20_000 }, // Software rendering is slow.
   workers: 1,
-  use: { viewport: { width: 640, height: 400 },
+  use: {
+    actionTimeout: 60_000,
     baseURL: 'http://localhost:5173',
     viewport: { width: 640, height: 400 },
     launchOptions: {

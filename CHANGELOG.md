@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.15.0 (2026-12-22): Matchmaking and parties
+
+The server changed too. After this version goes live, press Manual Deploy on Render once. Until then, Play uses bots only.
+
+### Added
+- Solo, Duos, Trios and Squads are online. Pick one and press Play to be matched with other players; bots fill every match to 100.
+- Parties of up to four. Make one from the plus signs in the lobby, invite with a link or a code, see your friends standing next to you, and ready up. The party stays together after a match.
+- Small parties and solo players are put together into full teams.
+- If the player whose computer runs the match leaves, another computer takes over and the match goes on.
+- If the party leader leaves, the next member leads.
+
+### Changed
+- If nobody else is searching, or the server cannot be reached, the same mode starts against bots. Ranked is always against bots.
+
+### Removed
+- The battle royale room of 0.14.0, with its squad picker, island size and bot skill settings.
+
 ## 0.14.0 (2026-12-24): Battle royale with friends
 
 The room server changed too. After this version goes live, press Manual Deploy on Render once. Until then, rooms refuse to open.

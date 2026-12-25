@@ -1,6 +1,6 @@
 # WEBNITE
 
-A battle royale for the browser. You and 99 bots drop from an airship onto an island almost 2 kilometres across, loot, build, drive and fight until one team is left. Alone, it is all against bots and runs fully on your computer. Up to four friends can also play battle royale and duels online in a room.
+A battle royale for the browser. Pick Solo, Duos, Trios or Squads and press Play: you are matched online with other players, bots fill every match to 100, and an airship drops you onto an island almost 2 kilometres across to loot, build, drive and fight until one team is left. Bring a party of up to four, or play offline against bots only.
 
 - **Play now:** open `playable/WEBNITE.html`, or https://lcrazyness.github.io/Webnite/
 - **Modes:** Solo, Duos, Trios, Squads and Ranked Solo, each with a No build switch. Duels, custom duels with teams you build yourself, and free practice are there too.
@@ -17,11 +17,15 @@ npm run dev
 
 Open the address it prints. `npm run build` writes static files to `dist/`. `npm run build:single` writes `playable/WEBNITE.html`, one file that runs when you double-click it.
 
-## Play with friends
+## Play online
 
-Press Friends in the lobby. One of you makes a room and gets a five-character code; up to three others type it on the same website. Then pick battle royale (one squad together, or squad against squad, with bots filling the island) or a duel (choose sides, add bots), or search for another team. Enter opens the chat during a match and B your emotes. Any mix of Chromebooks and PCs works, with nothing to install. The faster computer should make the room, and slow ones should turn on Low detail there.
+Pick a mode and press Play. The search lasts about 20 seconds, puts everyone who presses Play for that mode in one match, and fills it with bots to 100. If nobody else is searching, or the server cannot be reached, you play the same mode against bots. Ranked is always against bots.
 
-The room server introduces the players and passes their messages along. It sleeps after 15 quiet minutes, so the first room of the day can take about a minute.
+To play with friends, press a plus sign or Party in the lobby and make a party. Send the invite link or the five-character code; up to three others can join. The leader picks the mode, everyone presses Ready, and the leader presses Play. A party always lands on one team, except in Solo. Parties can also play duels with their own sides and bots.
+
+Friends can type to each other (Enter); strangers can only send ready-made phrases and emotes (B). Any mix of Chromebooks and PCs works, with nothing to install.
+
+The server introduces the players and passes their messages along. One player's computer runs each match, the fastest one if possible, and another takes over if it leaves. The server sleeps after 15 quiet minutes, so the first search of the day can take about a minute.
 
 ### Put the room server online (once, free)
 
@@ -29,7 +33,7 @@ The room server introduces the players and passes their messages along. It sleep
 
 1. Sign up at https://render.com with GitHub. Do not add a card: without one, going over the free limits pauses the server instead of costing money.
 2. Open https://render.com/deploy?repo=https://github.com/Lcrazyness/Webnite and approve it. Or choose New, Web Service, this repository, with root directory `server`, build command `npm install --omit=dev`, start command `npm start` and the Free plan.
-   After an update that changes `server/`, press Manual Deploy on the service's page. Until then the game says that the room server is still the old version.
+   After an update that changes `server/`, press Manual Deploy on the service's page. Until then the game says that the server is still the old version.
 3. Compare the address it gets with `server` in `config/online.json`. If they differ, change the file (keep `wss://` in front and `/online` at the end).
 
 `npm run dev` runs a room server by itself, so nothing is needed while developing.
@@ -58,7 +62,7 @@ Set `CHROMIUM_PATH` to use a browser you already have.
 |---|---|
 | `shared/` | Game rules, collision and level data. No rendering, so a server can run it |
 | `server/` | The room server for online play |
-| `src/net/` | Rooms, chat, the connection between players, online duels and online battle royale |
+| `src/net/` | Parties, matchmaking, chat, the connection between players, online duels and online battle royale |
 | `src/` | Rendering, input, camera and menus |
 | `config/` | Every tuning number for movement, combat, bots, ranks and the camera |
 | `tools/blender/` | Python scripts that build the character models |

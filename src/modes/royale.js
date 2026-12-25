@@ -22,7 +22,6 @@ import { SALVAGERS } from '../render/salvager.js';
 import { thumbsFor } from '../render/thumbs.js';
 import { Trails } from '../render/trails.js';
 import { OnlineRoyale } from '../net/royale.js';
-import { placesOf } from '../net/plan.js';
 import { skillOf } from '../../shared/rules/customDuel.js';
 import { RoyaleHud } from '../ui/royaleHud.js';
 import { showSummary } from '../ui/summary.js';
@@ -44,8 +43,8 @@ export class RoyaleMode {
   }
 
   start({ plan = null, ...options }) {
-    // With friends the host's plan says what is played; everyone builds the same island from the same seed.
-    if (plan) options = { ...options, mode: plan.mode, noBuild: plan.noBuild, seed: plan.seed, players: plan.players };
+    // Online the server says what is played and who has which place; everyone builds the same island from the same seed.
+    if (plan) options = { ...options, mode: plan.mode, noBuild: plan.noBuild, seed: plan.seed, players: undefined };
     this.options = options; this.plans = plan;
     const { profile } = store, rules = royale.modes[options.mode], { input } = this.app;
     this.view.reset();
@@ -59,13 +58,13 @@ export class RoyaleMode {
     const join = (name) => { const p = this.player = match.join('you', name, () => this.#command()); p.persona = this.kit.who; return p; };
     const seats = new Map();
     if (plan) {
-      const places = placesOf(plan.fighters, plan.mode);
+      const places = new Map(plan.fighters.map((f) => [f.place, f]));
       fillWithBots(match, this.skill, (n) => {
-        const f = plan.fighters[places.get(n)];
+        const f = places.get(n);
         if (!f) return null;
         if (f.mine) return join(profile.name);
         const p = match.join(`person${f.seat}`, f.name, () => STILL);
-        p.kit = kitOf(f.worn); p.persona = p.kit.who; p.person = true;
+        p.kit = kitOf(f.worn); p.persona = p.kit.who; p.person = true; p.friend = f.seat < 4;
         seats.set(f.seat, p);
         return p;
       });
@@ -96,10 +95,8 @@ export class RoyaleMode {
   get live() { return !!this.online && !this.online.over; }
   /** Would leaving now go into the career? */
   get counts() { return !!this.done || this.match?.phase !== 'wait'; }
-  /** This computer runs a match that others are still in. */
-  get needed() { return this.live && this.online.host && !this.online.ended && this.online.others.length > 0; }
 
-  get leaveCosts() { return this.needed ? 'End the match for everyone' : this.done || this.match.phase === 'wait' ? '' : 'Leave match'; }
+  get leaveCosts() { return this.done || this.match.phase === 'wait' ? '' : 'Leave match'; }
   /** Whoever the camera is on. */
   get subject() { return this.watching ?? this.player; }
 
@@ -291,8 +288,8 @@ export class RoyaleMode {
   #summary() {
     const { app, plans } = this;
     app.hold(true); if (this.panel) this.open(null); app.chat.show(false);
-    if (plans) this.done.online = { needed: () => this.needed, found: plans.found, names: plans.fighters.filter((f) => !f.mine).map((f) => f.name), bots: this.match.size - plans.fighters.length };
-    showSummary(this.done, { again: () => (plans ? app.toLobby('friends') : app.launch({ ...this.options, seed: undefined })), lobby: () => app.toLobby(), watch: this.match.phase !== 'over' && this.match.living.length > 1 ? () => this.spectate() : null });
+    if (plans) this.done.online = { names: plans.fighters.filter((f) => !f.mine && f.seat < 4).map((f) => f.name), people: plans.fighters.length, bots: this.match.size - plans.fighters.length };
+    showSummary(this.done, { again: () => app.again(this.options), lobby: () => app.toLobby(), watch: this.match.phase !== 'over' && this.match.living.length > 1 ? () => this.spectate() : null });
   }
 
   /** Leaving early still counts the match, at the place you had. */

@@ -187,7 +187,7 @@ export class RoyaleHud {
     e.stormy.style.opacity = !waiting && !player.aboard && storm.beyond(subject.position) > 0 ? 1 : 0;
     e.health.style.transform = `scaleX(${health.now / 100})`; e.shield.style.transform = `scaleX(${health.armor / 100})`;
     set(e.healthN, Math.ceil(health.now)); set(e.shieldN, Math.ceil(health.armor)); e.vitals.classList.toggle('low', health.now < 30); e.vitals.classList.toggle('knocked', subject.knocked);
-    for (const m of this.mates) { m.bar.style.transform = `scaleX(${m.p.out ? 0 : m.p.health.now / 100})`; m.blue.style.transform = `scaleX(${m.p.out ? 0 : m.p.health.armor / 100})`; set(m.kind, m.p.person ? 'Friend' : 'Bot teammate'); m.root.className = `mate ${m.p.out ? 'out' : m.p.knocked ? 'knocked' : ''}`; }
+    for (const m of this.mates) { m.bar.style.transform = `scaleX(${m.p.out ? 0 : m.p.health.now / 100})`; m.blue.style.transform = `scaleX(${m.p.out ? 0 : m.p.health.armor / 100})`; set(m.kind, m.p.person ? (m.p.friend ? 'Friend' : 'Teammate') : 'Bot teammate'); m.root.className = `mate ${m.p.out ? 'out' : m.p.knocked ? 'knocked' : ''}`; }
 
     e.slots.forEach((slot, i) => {
       const item = i ? inventory.slots[i - 1] : null, key = item ? `${item.kind}${item.type}${item.rarity}` : '';
