@@ -1,0 +1,176 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>STARK FLIGHT — Iron Man (2008) Story Game</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><circle cx='50' cy='50' r='38' fill='%2308121e' stroke='%2366d9ff' stroke-width='6'/><circle cx='50' cy='50' r='14' fill='%23bfefff'/></svg>" />
+</head>
+<body>
+<div id="app"></div>
+
+<!-- cinematic letterbox + subtitles -->
+<div id="cineTop" class="cine-bar"></div><div id="cineBot" class="cine-bar"></div>
+<div id="subtitle" class="hidden"><span id="subtitleSpeaker"></span><span id="subtitleText"></span></div>
+<button id="skipCine" class="hidden">SKIP ▸▸</button>
+
+<!-- helmet frame + damage -->
+<div id="helmetFrame" class="hidden"></div>
+<div id="damageVignette"></div>
+<div id="icingOverlay" class="hidden">⚠ SUIT ICING — DESCEND</div>
+
+<!-- HUD -->
+<div id="hud" class="hidden">
+  <div id="objectivePanel">
+    <div id="objectiveKicker">CURRENT OBJECTIVE</div>
+    <div id="objectiveTitle">—</div>
+    <div id="objectiveText">—</div>
+    <div id="objectiveHint"></div>
+  </div>
+  <div id="compass"><div id="compassStrip">N&nbsp;&nbsp;·&nbsp;&nbsp;NE&nbsp;&nbsp;·&nbsp;&nbsp;E&nbsp;&nbsp;·&nbsp;&nbsp;SE&nbsp;&nbsp;·&nbsp;&nbsp;S&nbsp;&nbsp;·&nbsp;&nbsp;SW&nbsp;&nbsp;·&nbsp;&nbsp;W&nbsp;&nbsp;·&nbsp;&nbsp;NW</div><div id="compassNeedle">▼</div></div>
+  <div id="crosshair"></div>
+  <div id="lockBox" class="hidden"><span></span>TARGET LOCK</div>
+  <div id="suitPanel">
+    <div class="hud-row"><label>ARMOR</label><div class="bar"><div id="hudHealth" class="fill hp"></div></div><b id="hudHealthTxt">100%</b></div>
+    <div class="hud-row"><label>REACTOR</label><div class="bar"><div id="hudEnergy" class="fill en"></div></div><b id="hudEnergyTxt">100%</b></div>
+    <div class="hud-row small"><span id="hudSpeed">0 KM/H</span><span id="hudAlt">ALT 0 M</span><span id="hudMissiles">MISSILES 6</span></div>
+    <div class="hud-row small"><span id="hudWeapon">REPULSORS READY</span><span id="hudSuit">MARK III</span></div>
+  </div>
+  <div id="bossBar" class="hidden"><div id="bossName">IRON MONGER</div><div class="bar boss"><div id="bossFill" class="fill bossfill"></div></div></div>
+  <div id="waypointTag" class="hidden"></div>
+</div>
+
+<!-- minimap -->
+<div id="minimapWrap" class="hidden" title="Click to open tactical map (M)">
+  <canvas id="minimapCanvas" width="360" height="360"></canvas>
+  <div id="minimapLabel">TACTICAL MAP<br><small>CLICK TO EXPAND · M</small></div>
+</div>
+
+<div id="interactionPrompt" class="hidden"><span class="key">E</span><span id="interactionText">Interact</span><div id="workRing"><div id="workFill"></div></div></div>
+<div id="holdHint" class="hidden">HOLD&nbsp; <span class="key">E</span></div>
+<div id="centerMsg" class="hidden"></div>
+<div id="toast" class="hidden"></div>
+<div id="controlsHintBar">WASD MOVE · SPACE JUMP/FLY · SHIFT BOOST · LMB FIRE · RMB MISSILE · F MELEE · Q LOCK · M MAP · ESC PAUSE</div>
+
+<!-- dialogue -->
+<div id="dialogue" class="hidden">
+  <div id="dialogueSpeaker">YINSEN</div>
+  <div id="dialogueText">…</div>
+  <div id="dialogueHint">PRESS E / CLICK ▸</div>
+</div>
+
+<!-- arc reactor crafting -->
+<div id="craftModal" class="hidden">
+  <div id="craftCard">
+    <div id="craftKicker">FIELD ENGINEERING · CAVE WORKBENCH</div>
+    <h2>BUILD THE MINIATURE ARC REACTOR</h2>
+    <p id="craftStatus">Yinsen is watching the battery. One mistake and your heart stops. Build in the correct order:</p>
+    <div id="reactorVisual"><div class="coil c1"></div><div class="coil c2"></div><div class="core" id="reactorCore"></div><div class="coil c3"></div></div>
+    <div id="craftSteps"></div>
+    <div id="craftMsg">Select a component…</div>
+    <button id="craftClose" class="ghost-btn">STEP AWAY</button>
+  </div>
+</div>
+
+<!-- expanded map -->
+<div id="bigMap" class="hidden">
+  <div id="bigMapHead"><div><h2>STARK TACTICAL MAP</h2><p>Drag to pan · Scroll to zoom — zooming in tilts the terrain into 3D. Click a place, then TRAVEL.</p></div><button id="bigMapClose" class="ghost-btn">CLOSE ✕</button></div>
+  <div id="bigMapBody">
+    <div id="mapViewport"><canvas id="mapCanvas" width="1700" height="1100"></canvas><div id="mapScale"></div></div>
+    <aside id="mapSidebar">
+      <h3>DESTINATIONS</h3><div id="mapPlaces"></div>
+      <button id="mapTravelBtn" class="primary-btn" disabled>TRAVEL HERE</button>
+      <div id="mapInfo">Select a location…</div>
+      <div class="map-zoom-row"><button id="zoomOut" class="ghost-btn">−</button><span id="zoomLabel">2D · FAR</span><button id="zoomIn" class="ghost-btn">+</button></div>
+      <p class="map-note">Locked places unlock as the story unfolds. In a suit, you can also simply fly there.</p>
+    </aside>
+  </div>
+</div>
+
+<!-- main menu -->
+<div id="mainMenu">
+  <div id="menuLeft">
+    <div id="menuKicker">STARK INDUSTRIES PRESENTS</div>
+    <h1>STARK<span>FLIGHT</span></h1>
+    <p id="menuSub">An interactive retelling of <b>Iron Man (2008)</b> — from a cave in Afghanistan to the skies over Los Angeles. Build the reactor. Build the suit. Become Iron Man.</p>
+    <div id="menuButtons">
+      <button class="primary-btn big" id="btnNew">▶ NEW GAME</button>
+      <button class="ghost-btn big" id="btnContinue">CONTINUE</button>
+      <button class="ghost-btn big" id="btnMissions">MISSION SELECT</button>
+      <div class="menu-row"><button class="ghost-btn" id="btnControls">CONTROLS</button><button class="ghost-btn" id="btnSettings">SETTINGS</button></div>
+    </div>
+    <div id="menuSaveInfo">No saved game yet.</div>
+    <div id="menuFoot">Fan-made interactive story project. Original dialogue &amp; code.</div>
+  </div>
+  <div id="menuRight">
+    <div id="suitGalleryTitle">THE ARMOR PROGRESSION</div>
+    <div id="suitGallery">
+      <figure><img src="reference-suits/mark-1.png" alt="Mark I armor"><figcaption><b>MARK I</b><span>“Cave suit” · scrap &amp; fire</span></figcaption></figure>
+      <figure><img src="reference-suits/mark-2.png" alt="Mark II armor"><figcaption><b>MARK II</b><span>Silver prototype · first flight</span></figcaption></figure>
+      <figure><img src="reference-suits/mark-3.png" alt="Mark III armor"><figcaption><b>MARK III</b><span>Red &amp; gold · the superhero</span></figcaption></figure>
+      <figure class="boss-card"><img src="reference-suits/iron-monger.png" alt="Iron Monger armor"><figcaption><b>IRON MONGER</b><span>Stane's stolen giant</span></figcaption></figure>
+    </div>
+  </div>
+</div>
+
+<!-- mission select -->
+<div id="missionSelect" class="panel hidden">
+  <h2>MISSION SELECT</h2><p class="panel-sub">Jump to any chapter you have unlocked. Progress &amp; suits are granted for that chapter.</p>
+  <div id="missionList"></div>
+  <button class="ghost-btn" data-close="missionSelect">BACK</button>
+</div>
+
+<!-- controls -->
+<div id="controlsPanel" class="panel hidden">
+  <h2>CONTROLS</h2>
+  <div class="controls-grid" id="controlsGrid"></div>
+  <p class="panel-sub">Click the game to capture the mouse. ESC pauses / releases the mouse. On foot you can carry Tony's pistol in combat chapters; in armor, mouse buttons fire weapons.</p>
+  <button class="ghost-btn" data-close="controlsPanel">BACK</button>
+</div>
+
+<!-- settings -->
+<div id="settingsPanel" class="panel hidden">
+  <h2>SETTINGS</h2>
+  <label class="set-row">Graphics quality <select id="setQuality"><option value="low">Low</option><option value="medium" selected>Medium</option><option value="high">High</option></select></label>
+  <label class="set-row">Bloom glow <input type="checkbox" id="setBloom" checked></label>
+  <label class="set-row">Master volume <input type="range" id="setVolume" min="0" max="100" value="80"></label>
+  <label class="set-row">Mouse sensitivity <input type="range" id="setSens" min="30" max="300" value="100"></label>
+  <label class="set-row">Invert Y <input type="checkbox" id="setInvert"></label>
+  <label class="set-row">Subtitles <input type="checkbox" id="setSubs" checked></label>
+  <label class="set-row">Reduce camera shake <input type="checkbox" id="setShake"></label>
+  <div class="menu-row"><button class="primary-btn" id="btnSaveSettings">SAVE SETTINGS</button><button class="ghost-btn" data-close="settingsPanel">BACK</button></div>
+  <button class="ghost-btn danger" id="btnWipeSave">DELETE ALL SAVE DATA</button>
+</div>
+
+<!-- pause -->
+<div id="pauseMenu" class="panel hidden">
+  <h2>PAUSED</h2><div id="pauseMissionName"></div>
+  <button class="primary-btn big" id="btnResume">RESUME</button>
+  <button class="ghost-btn big" id="btnRestartMission">RESTART MISSION</button>
+  <button class="ghost-btn big" id="btnPauseSettings">SETTINGS</button>
+  <button class="ghost-btn big" id="btnQuitMenu">SAVE &amp; QUIT TO MENU</button>
+</div>
+
+<!-- mission complete / game over / ending -->
+<div id="completePanel" class="panel hidden">
+  <div class="panel-kicker">MISSION COMPLETE</div><h2 id="completeTitle">—</h2><p id="completeText"></p>
+  <button class="primary-btn big" id="btnNextMission">CONTINUE ▸</button>
+</div>
+<div id="gameOverPanel" class="panel hidden">
+  <div class="panel-kicker red">SIGNAL LOST</div><h2 id="gameOverTitle">TONY DOWN</h2><p id="gameOverText">The armor systems failed. JARVIS is restoring you to the start of this mission.</p>
+  <button class="primary-btn big" id="btnRetryMission">RETRY MISSION</button>
+</div>
+<div id="endingPanel" class="panel hidden">
+  <div class="panel-kicker">CAMPAIGN COMPLETE</div><h2>“I AM IRON MAN.”</h2>
+  <p id="endingText">Obadiah Stane is gone. The world knows Stark Industries made weapons — and that its CEO just became something else entirely. Free roam is unlocked: wear the Mark III, fly the whole map, revisit every place.</p>
+  <button class="primary-btn big" id="btnFreeRoam">FREE ROAM — MARK III</button>
+  <button class="ghost-btn big" id="btnEndingMenu">MAIN MENU</button>
+</div>
+
+<div id="fade"></div>
+<div id="loading"><div class="load-ring"></div><div id="loadingText">INITIALIZING JARVIS…</div></div>
+<div id="clickToPlay" class="hidden">CLICK TO PLAY</div>
+
+<script type="module" src="/src/main.js"></script>
+</body>
+</html>
