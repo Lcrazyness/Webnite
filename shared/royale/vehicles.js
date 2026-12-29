@@ -1,7 +1,7 @@
 // Cars, trucks and boats: one set of driving rules, with every difference in config/vehicles.json.
 import config from '../../config/vehicles.json' with { type: 'json' };
 import { angleTo, approach, clamp } from '../sim/math.js';
-import { HALF } from '../world/island/terrain.js';
+import { HALF, SIZE } from '../world/island/terrain.js';
 import { RAPIER } from '../world/physics.js';
 
 const FIXED = RAPIER.QueryFilterFlags.ONLY_FIXED, IDLE = { moveX: 0, moveZ: 0, jump: false }, FLAT = { x: 0, y: 0, z: 0, w: 1 };
@@ -18,8 +18,8 @@ export class Vehicles {
   #spawn(kind) {
     const { match: { island: { terrain }, nav, random }, all } = this, rules = config[kind], wide = rules.half[0] + 0.7;
     for (let i = 0; i < 1200; i++) {
-      let x = (random() - 0.5) * 1950, z = (random() - 0.5) * 1950;
-      if (rules.water) { const a = random() * Math.PI * 2; let r = 640; while (r < 1120 && terrain.at(Math.sin(a) * r, Math.cos(a) * r) > -1.3) r += 2; x = Math.sin(a) * (r + 5); z = Math.cos(a) * (r + 5); if (terrain.at(x, z) > -1.2 || z < -900) continue; } else if (terrain.road(x, z) < 0.3 || terrain.slope(x, z) > 0.25 || ![[0, 0], [2, 0], [-2, 0], [0, 2.5], [0, -2.5]].every(([a, b]) => nav.open(x + a, z + b))) continue;
+      let x = (random() - 0.5) * (SIZE - 180), z = (random() - 0.5) * (SIZE - 180);
+      if (rules.water) { const a = random() * Math.PI * 2; let r = 640; while (r < HALF + 80 && terrain.at(Math.sin(a) * r, Math.cos(a) * r) > -1.3) r += 2; x = Math.sin(a) * (r + 5); z = Math.cos(a) * (r + 5); if (terrain.at(x, z) > -1.2 || z < -HALF + 80) continue; } else if (terrain.road(x, z) < 0.3 || terrain.slope(x, z) > 0.25 || ![[0, 0], [2, 0], [-2, 0], [0, 2.5], [0, -2.5]].every(([a, b]) => nav.open(x + a, z + b))) continue;
       if (all.some((v) => Math.hypot(v.x - x, v.z - z) < 40)) continue;
       if (!this.#clear(x, z, rules.half[2] + 0.6)) continue;
       // Face a way that has room to pull off.
@@ -67,11 +67,11 @@ export class Vehicles {
   }
   #sit(p, v) { this.match.stopUsing(p); p.vehicle = v; p.state = 'ride'; p.climb = null; p.crouched = p.aiming = p.sprinting = false; p.emote = null; v.riders.push(p); this.#seat(v); }
 
-  leave(p, throwUp = 0) {
+  leave(p, throwUp = 0, driver = null) {
     const v = p.vehicle, { match } = this;
     if (!v) return;
+    if (driver === null) driver = v.riders[0] === p;
     if (match.asks && p === match.me) { p.leftAt = match.time; match.asks('leave', null); }
-    const driver = v.riders[0] === p;
     v.riders.splice(v.riders.indexOf(p), 1); p.vehicle = null;
     if (p.alive && !p.knocked) {
       const { terrain } = this.match.island, side = v.riders.length % 2 ? -1 : 1, w = v.rules.half[0] + 0.7, spots = [[w * side, 0], [-w * side, 0], [0, v.rules.half[2] + 0.7], [0, -v.rules.half[2] - 0.7]], s = Math.sin(v.yaw), c = Math.cos(v.yaw);
@@ -79,7 +79,8 @@ export class Vehicles {
       p.teleport([at.x, Math.max(v.rules.water ? -0.6 : terrain.at(at.x, at.z), v.y) + 0.25 + (at.up ?? 0) + throwUp, at.z], v.yaw);
       p.velocity.x = s * v.speed * 0.4; p.velocity.z = c * v.speed * 0.4; p.velocity.y = throwUp * 5;
     }
-    if (driver && !p.brain) for (const o of [...v.riders]) this.leave(o);
+    // When the driver gets out, nobody is left sitting in a vehicle with no one to drive it.
+    if (driver) for (const o of [...v.riders]) this.leave(o, 0, false);
     this.match.events.emit('vehicleLeft', { player: p, vehicle: v });
   }
   #blocked(v, q) { return !!this.match.sim.world.castShape({ x: v.x, y: v.y + 1.3, z: v.z }, FLAT, { x: q.x - v.x, y: 0, z: q.z - v.z }, (this.ball ??= new RAPIER.Ball(0.35)), 0, 1, true, FIXED); }

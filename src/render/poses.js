@@ -312,4 +312,16 @@ export const EMOTES = {
     const a = t * 7; set(p, HIP, 0.03 * Math.sin(a), -0.08 + 0.03 * Math.cos(a), 0); set(p, HIP_TURN, 0.1, 0, 0.08 * Math.sin(a)); set(p, CHEST, 0.05, 0.1 * Math.sin(a), 0.1 * Math.cos(a)); set(p, HEAD, -0.1, 0, 0);
     for (const i of [0, 1]) { const s = i ? -1 : 1, k = a + i * Math.PI; set(p, FOOT[i], s * 0.16, Math.max(0, Math.sin(k)) * 0.08, 0, 0); set(p, HAND[i], s * 0.12, 0.45 * Math.sin(k), 0.45 * Math.cos(k), 0.2); set(p, ELBOW[i], s, -0.3, -0.3); }
   },
+  salute(p, t) {
+    idle(p, { time: t, who: 'bartholomew' });
+    const k = smooth(clamp(Math.sin(t * 2.4) * 2, 0, 1));
+    set(p, HAND[1], -0.18 * k, lerp(-0.2, 0.36, k), lerp(0.05, 0.22, k), 0.1);
+    set(p, ELBOW[1], -1.1 * k, -0.65 * k, -0.2 * k);
+    set(p, HEAD, 0, 0.12 * k, 0.04 * Math.sin(t * 3));
+  },
+  spin(p, t) {
+    const a = t * 4, k = 0.5 + 0.5 * Math.sin(a);
+    set(p, HIP, 0.04 * Math.sin(a), -0.08, 0); set(p, HIP_TURN, 0, a, 0.06 * Math.sin(a)); set(p, CHEST, 0.08, -0.2 * Math.sin(a), 0); set(p, HEAD, 0, -0.25 * Math.sin(a), 0);
+    for (const i of [0, 1]) { const side = i ? -1 : 1; set(p, FOOT[i], side * (0.14 + 0.08 * k), 0.12 * k, 0.12 * k, 0.2 * k); set(p, HAND[i], side * 0.42, 0.12 + 0.25 * k, 0.18, 0.25); set(p, ELBOW[i], side * 0.7, -0.25, -0.35); }
+  },
 };

@@ -144,7 +144,7 @@ const bonus = (list, place) => list.find(([to]) => place <= to)?.[1] ?? 0;
 
 /**
  * A battle royale match is over.
- * @param {{mode: string, place: number, teams: number, seconds: number, elims: number, damage: number, heads: number, opened: number, mats: number, built: number, healed: number, places: number, revives: number, at: number}} r
+ * @param {{mode: string, place: number, teams: number, seconds: number, elims: number, damage: number, heads: number, opened: number, mats: number, built: number, healed: number, places: number, revives: number, shots: number, hits: number, at: number}} r
  */
 export function finishMatch(profile, r) {
   const { xp, cogs } = quests.match, won = r.place === 1, minutes = r.seconds / 60;
@@ -153,12 +153,12 @@ export function finishMatch(profile, r) {
   const counts = { ...r, minutes, matches: 1, wins: won ? 1 : 0, top10: r.place <= 10 ? 1 : 0, top25: r.place <= 25 ? 1 : 0 }, active = questsFor(next, r.at), now = { ...next.quests.now };
   for (const q of [...active.daily, ...active.weekly]) now[q.id] = Math.min(q.goal, (now[q.id] ?? 0) + (counts[q.count] ?? 0));
   const stats = { ...next.stats };
-  for (const k of ['matches', 'wins', 'top10', 'top25', 'elims', 'damage', 'heads', 'opened', 'mats', 'built', 'healed', 'revives', 'minutes']) stats[k] = Math.round(((stats[k] ?? 0) + (counts[k] ?? 0)) * 10) / 10;
+  for (const k of ['matches', 'wins', 'top10', 'top25', 'elims', 'damage', 'heads', 'opened', 'mats', 'built', 'healed', 'revives', 'shots', 'hits', 'minutes']) stats[k] = Math.round(((stats[k] ?? 0) + (counts[k] ?? 0)) * 10) / 10;
   // The same counts again for this mode alone, so the career page can show modes apart.
   tallyMode(stats, r.mode, counts);
   stats.bestElims = Math.max(stats.bestElims ?? 0, r.elims); stats.bestPlace = Math.min(stats.bestPlace ?? 999, r.place);
   stats[`${r.mode}Matches`] = (stats[`${r.mode}Matches`] ?? 0) + 1; if (won) stats[`${r.mode}Wins`] = (stats[`${r.mode}Wins`] ?? 0) + 1;
-  next = { ...next, stats, quests: { ...next.quests, now }, history: [{ at: r.at, mode: r.mode, heads: r.heads, noBuild: !!r.noBuild, place: r.place, elims: r.elims, damage: Math.round(r.damage), seconds: Math.round(r.seconds), xp: gained }, ...next.history].slice(0, KEEP) };
+  next = { ...next, stats, quests: { ...next.quests, now }, history: [{ at: r.at, mode: r.mode, ranked: !!r.ranked, teams: r.teams, heads: r.heads, noBuild: !!r.noBuild, place: r.place, elims: r.elims, damage: Math.round(r.damage), seconds: Math.round(r.seconds), opened: r.opened, mats: r.mats, built: r.built, healed: r.healed, places: r.places, revives: r.revives, shots: r.shots ?? 0, hits: r.hits ?? 0, xp: gained }, ...next.history].slice(0, KEEP) };
   const level = next.progress.level;
   next = earn({ ...next, cogs: next.cogs + coins }, gained);
   const points = r.ranked ? bonus(quests.match.ranked.top, r.place) + Math.min(quests.match.ranked.mostElims, r.elims * quests.match.ranked.perElim) : 0;

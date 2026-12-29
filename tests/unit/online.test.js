@@ -317,6 +317,8 @@ describe('an online duel', () => {
   test('two friends against a bot see the same bot, and it fights', () => {
     const t = table({ sides: [0, 0], bots: [{ side: 1, skill: 'hard' }] }), [a, b] = t.games;
     t.run(5);
+    // Use open ground so yard cover cannot leave the bot searching instead of fighting.
+    meet(t); a.online.cast[2].player.teleport([95, 0, 18], Math.PI / 2); t.run(0.5);
     const from = { ...a.online.cast[2].player.position };
     let moved = 0, apart = 0;
     t.run(12, () => { const p = a.online.cast[2].player.position, q = b.online.cast[2].player.position; if (a.online.duel.phase !== 'fight') return; moved = Math.max(moved, Math.hypot(p.x - from.x, p.z - from.z)); apart = Math.max(apart, Math.hypot(p.x - q.x, p.z - q.z)); });

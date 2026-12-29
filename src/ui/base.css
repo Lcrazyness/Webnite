@@ -41,3 +41,12 @@ input::placeholder { color: #A9C8F5; } select option { background: #1D1932; colo
 .toasts { position: fixed; top: 84px; left: 50%; translate: -50% 0; z-index: 80; display: grid; gap: 8px; justify-items: center; pointer-events: none; } .toasts p { padding: 9px 20px; background: var(--navy); border-radius: 5px; font-weight: 700; transition: opacity .3s; } .toasts .good { background: #16793F; } .toasts .bad { background: #A92B24; } .gone { opacity: 0 !important; }
 .curtain { position: fixed; inset: 0; z-index: 70; transition: opacity .35s; } .curtain > svg { position: absolute; inset: 0; width: 100%; height: 100%; } .curtain .words { position: absolute; left: clamp(20px, 6vw, 90px); bottom: clamp(24px, 8vh, 80px); width: min(520px, calc(100vw - 40px)); display: grid; gap: 10px; } .curtain h1 { font-size: clamp(44px, 8vw, 96px); } .curtain p { font-size: 22px; } .curtain .track > i { transform: scaleX(0); transition: transform .3s; }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition: none !important; animation-duration: .01s !important; } }
+
+/* Optional accessibility modes are document classes, so they also work outside a media query. */
+html.large-text { font-size: 18px; } html.large-text body, html.large-text .page, html.large-text .sheet, html.large-text .panel, html.large-text #rhud, html.large-text #hud { font-size: 18px; }
+html.large-text small, html.large-text .fine, html.large-text .numbers span { font-size: 17px; } html.large-text .btn { min-height: 46px; font-size: 21px; }
+html.high-contrast { --panel: rgba(10, 15, 30, .97); --pale: #FFFFFF; }
+html.high-contrast .sheet, html.high-contrast .panel, html.high-contrast .detail, html.high-contrast .bundle { border: 2px solid #FFFFFF; }
+html.high-contrast .btn, html.high-contrast input, html.high-contrast select, html.high-contrast .tb { border: 2px solid #FFFFFF; }
+html.high-contrast :focus-visible { outline: 4px solid #FFFF00; outline-offset: 3px; }
+html.reduce-motion *, html.reduce-motion *::before, html.reduce-motion *::after { transition: none !important; animation: none !important; }

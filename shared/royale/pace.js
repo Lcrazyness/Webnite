@@ -28,7 +28,7 @@ export class Pace {
     const { match } = this, ticks = match.sim.ticks;
     if (ticks % 20 === 0) { this.#choose(); this.#mood(); }
     const riding = new Map();
-    match.vehicles.step(dt, (p) => { const cmd = p.brain || p.remote !== undefined ? IDLE : match.sim.actors.get(p.id).think(p, dt); riding.set(p, cmd); return cmd; });
+    match.vehicles.step(dt, (p) => { const cmd = p.brain ? p.brain.step(p, dt) : p.remote !== undefined ? IDLE : match.sim.actors.get(p.id).think(p, dt); riding.set(p, cmd); return cmd; });
     let i = 0;
     for (const p of [...match.living]) {
       i++;

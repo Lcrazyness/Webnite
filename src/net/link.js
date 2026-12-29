@@ -2,7 +2,7 @@
 // their many small position updates take that shorter way. Events always take the server, which keeps them in order.
 import online from '../../config/online.json' with { type: 'json' };
 
-const OPENING = 100000, REJOIN = 24000; // Milliseconds: a sleeping server needs about a minute; a dropped seat is kept for 25 seconds.
+const OPENING = 100000, REJOIN = online.rejoinMs; // Keep the client alive at least as long as the server keeps the seat and match host.
 /** Seats from here on belong to people outside your party. */
 export const STRANGERS = 4;
 
@@ -133,9 +133,9 @@ export class Link {
 
   #part() { this.pair = null; for (const seat of [...this.lines.keys()]) if (seat >= STRANGERS) this.#drop(seat); this.tell('parted'); }
 
-  relay(text) { if (this.ws?.readyState === 1 && this.token) this.ws.send(text); }
+  relay(text) { if (this.ws?.readyState === 1 && this.token) try { this.ws.send(text); } catch { /* The reconnect resends ordered events. */ } }
   /** Talk to the server itself. */
-  ask(message) { if (this.ws?.readyState === 1) this.ws.send(JSON.stringify(message)); }
+  ask(message) { if (this.ws?.readyState === 1) try { this.ws.send(JSON.stringify(message)); } catch { /* A close is followed by the normal redial. */ } }
 
   /** Something that must arrive, once and in order. To one seat, or to everyone. */
   send(k, d = null, to = null) { if (to !== null) this.lines.get(to)?.send(k, d); else for (const l of this.lines.values()) l.send(k, d); }

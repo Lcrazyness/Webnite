@@ -7,5 +7,9 @@
   "royaleStatesPerSecond": 12,
   "delayMs": 50,
   "mostDelayMs": 250,
-  "guessMs": 150
+  "guessMs": 150,
+  "seatGraceMs": 60000,
+  "hostGraceMs": 60000,
+  "rejoinMs": 65000,
+  "sleepTerminateMs": 30000
 }

@@ -2,6 +2,8 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import royale from '../../config/royale.json' with { type: 'json' };
 import guns from '../../config/weapons.json' with { type: 'json' };
 import { Match } from '../../shared/royale/match.js';
+import { Bot } from '../../shared/royale/bot.js';
+import { createAbility, createPersona } from '../../shared/ai/persona.js';
 import { Inventory } from '../../shared/rules/inventory.js';
 import { roll } from '../../shared/rules/loot.js';
 import { Storm } from '../../shared/rules/storm.js';
@@ -86,6 +88,28 @@ describe('match', () => {
     for (let i = 0; i < 90; i++) match.step();
     expect(a.state).toBe('ground');
     expect(a.alive).toBe(true);
+  });
+
+  it('lets a bot enter and drive a car through the normal pace', () => {
+    const match = new Match({ seed: 22, players: 3 }), human = match.join('human', 'Human', still);
+    let bot;
+    const player = match.join('bot', 'Bot', (p, dt) => bot.step(p, dt)), random = createRandom(4);
+    bot = new Bot({ match, player, skill: 0.7, ability: createAbility(0.7), persona: createPersona('tobin', random), random });
+    match.phase = 'play'; match.clock = 1e9; match.storm.beyond = () => -50;
+    // Put the next circle far away so the bot chooses the nearby car instead of walking.
+    match.storm.plan = [{ x: 1000, z: 1000, radius: 10 }]; match.storm.state = 'wait'; match.storm.clock = 0;
+    const car = match.vehicles.all.find((v) => v.kind === 'car');
+    player.teleport([car.x + 2, car.y + 0.5, car.z], car.yaw); player.state = 'ground';
+    human.teleport([car.x + 300, car.y + 1, car.z + 300], 0); human.safe = player.safe = true;
+    try {
+      let entered = false;
+      for (let i = 0; i < 180 && !entered; i++) { match.step(); entered = !!player.vehicle; }
+      expect(entered).toBe(true);
+      const from = { x: car.x, z: car.z };
+      for (let i = 0; i < 60; i++) match.step();
+      expect(Math.abs(car.speed)).toBeGreaterThan(4);
+      expect(Math.hypot(car.x - from.x, car.z - from.z)).toBeGreaterThan(1);
+    } finally { match.sim.world.free(); }
   });
 
   it('refuses a rival a seat, and throws everyone out when it breaks', () => {

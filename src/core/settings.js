@@ -22,6 +22,7 @@ const DEFAULTS = {
   toggleCrouch: false, toggleAim: false, toggleSprint: false, cameraShake: 1, resolution: 1, shadows: handheld ? 1 : 2, showFps: false, hudScale: 1, damageNumbers: true, chat: true, autoPickup: handheld,
   // Phones start light and may lower their own resolution. Everything can be changed.
   detail: handheld ? 1 : 2, lowDetail: false, highDetail: false, culling: true, renderDistance: 5, autoResolution: handheld, touchLook: 1, touchSize: 1, aimHelp: true, autoFire: false,
+  highContrast: false, largeText: false, reducedMotion: false,
   master: 0.8, effects: 0.9, music: 0.45, interface: 0.7, keys: {},
 };
 
@@ -39,9 +40,21 @@ function clean(saved) {
   return out;
 }
 
-export const settings = clean(read(KEY));
-if (matchMedia('(prefers-reduced-motion: reduce)').matches && read(KEY).cameraShake === undefined) settings.cameraShake = 0;
-export const saveSettings = () => write(KEY, settings);
+const savedSettings = read(KEY);
+export const settings = clean(savedSettings);
+if (typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches) {
+  if (savedSettings.cameraShake === undefined) settings.cameraShake = 0;
+  if (savedSettings.reducedMotion === undefined) settings.reducedMotion = true;
+}
+/** Keep the document classes in step with the saved settings, including the first visit. */
+export function applyAccessibility() {
+  if (typeof document === 'undefined') return;
+  document.documentElement.classList.toggle('high-contrast', settings.highContrast);
+  document.documentElement.classList.toggle('large-text', settings.largeText);
+  document.documentElement.classList.toggle('reduce-motion', settings.reducedMotion);
+}
+applyAccessibility();
+export const saveSettings = () => { write(KEY, settings); applyAccessibility(); };
 export const keyOf = (action) => settings.keys[action] ?? ACTIONS[action]?.[0];
 /** A key's name as printed on it. */
 export function keyName(code = '') {

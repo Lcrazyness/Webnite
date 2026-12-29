@@ -72,13 +72,30 @@
 
     { "id": "l-dawn", "type": "loading", "name": "Dawn Drop", "rarity": 0, "from": "start", "colors": ["#1B4FA8", "#4FB3F2", "#FFE3A8"] },
     { "id": "l-storm", "type": "loading", "name": "Eye of the Storm", "rarity": 1, "from": "pass", "colors": ["#1C0B3F", "#6A2BC2", "#E08AFF"] },
-    { "id": "l-sunset", "type": "loading", "name": "Copper Sunset", "rarity": 1, "from": "shop", "price": 200, "colors": ["#5A1B3C", "#E8653A", "#FFD27A"] }
+    { "id": "l-sunset", "type": "loading", "name": "Copper Sunset", "rarity": 1, "from": "shop", "price": 200, "colors": ["#5A1B3C", "#E8653A", "#FFD27A"] },
+
+    { "id": "wren-dawn", "type": "outfit", "name": "Dawn Wren", "rarity": 3, "from": "shop", "price": 1000, "who": "wren", "style": { "hue": 0.08, "sat": 1.25, "light": 1.12 }, "about": "A warm coat for the first light on the water." },
+    { "id": "juno-sunset", "type": "outfit", "name": "Sunset Juno", "rarity": 3, "from": "shop", "price": 1000, "who": "juno", "style": { "hue": -0.12, "sat": 1.45, "light": 1.08 }, "about": "Welded in the last orange hour." },
+    { "id": "tobin-tide", "type": "outfit", "name": "Tide Tobin", "rarity": 3, "from": "shop", "price": 1100, "who": "tobin", "style": { "hue": 0.5, "sat": 1.15, "light": 1.18, "tint": "#C9F4FF" }, "about": "Always ready for the next tide." },
+    { "id": "captain-ivory", "type": "outfit", "name": "Ivory Captain", "rarity": 4, "from": "shop", "price": 1400, "who": "bartholomew", "style": { "hue": 0.1, "sat": 0.45, "light": 1.55, "tint": "#FFF4DA" }, "about": "A crisp white coat for a long voyage." },
+    { "id": "sky-tanks", "type": "back", "name": "Sky Tanks", "rarity": 3, "from": "shop", "price": 650, "shape": "sky", "about": "A compact twin-jet pack for high flights." },
+    { "id": "gull-sail", "type": "glider", "name": "Gullwing Sail", "rarity": 3, "from": "shop", "price": 900, "shape": "kite", "about": "A bright delta wing for the open sky." },
+    { "id": "coral-sail", "type": "glider", "name": "Coral Sail", "rarity": 4, "from": "shop", "price": 1100, "shape": "reef", "about": "Reef colours, catch the wind." },
+    { "id": "mint-trail", "type": "contrail", "name": "Mint Comet", "rarity": 2, "from": "shop", "price": 400, "colors": ["#B8FFE0", "#5CE0B0", "#2FA98A"] },
+    { "id": "sunset-trail", "type": "contrail", "name": "Sunset Comet", "rarity": 3, "from": "shop", "price": 550, "colors": ["#FFE58A", "#FF9A5C", "#E8653A"] },
+    { "id": "signal-wave", "type": "emote", "name": "Signal Wave", "rarity": 2, "from": "shop", "price": 350, "move": "salute", "about": "A friendly hello across the harbor." },
+    { "id": "deck-dance", "type": "emote", "name": "Deck Dance", "rarity": 2, "from": "shop", "price": 450, "move": "spin", "about": "No dancing on the boat required." },
+    { "id": "aqua-wrap", "type": "wrap", "name": "Aqua Finish", "rarity": 2, "from": "shop", "price": 450, "color": "#42D7D0" },
+    { "id": "harbor-flag", "type": "banner", "name": "Harbor Flag", "rarity": 2, "from": "shop", "price": 300, "icon": "anchor", "color": "#2F86E8" },
+    { "id": "tide-screen", "type": "loading", "name": "High Tide", "rarity": 2, "from": "shop", "price": 350, "colors": ["#12355B", "#2F86E8", "#B8F4FF"] }
   ],
   "bundles": [
     { "id": "skip-bundle", "name": "Skip Plantain Bundle", "always": true, "items": ["skip", "banana-pick", "banana-crate", "banana-boat", "peelout", "jelly", "banana-wrap", "b-fruit", "l-fruit"], "price": 5000 },
     { "id": "reef", "name": "Reef Runner Bundle", "items": ["odile-night", "shell", "ray"], "price": 2200 },
     { "id": "workshop", "name": "Workshop Bundle", "items": ["juno", "tank", "sparks"], "price": 1200 },
-    { "id": "captain", "name": "Captain's Table Bundle", "items": ["bartholomew", "anchor", "l-sunset"], "price": 1200 }
+    { "id": "captain", "name": "Captain's Table Bundle", "items": ["bartholomew", "anchor", "l-sunset"], "price": 1200 },
+    { "id": "outer-ring", "name": "Outer Ring Bundle", "items": ["wren-dawn", "gull-sail", "mint-trail", "signal-wave", "harbor-flag", "tide-screen"], "price": 2600 },
+    { "id": "salvager", "name": "Salvager's Collection", "items": ["juno-sunset", "tobin-tide", "captain-ivory", "sky-tanks", "coral-sail", "sunset-trail", "deck-dance", "aqua-wrap"], "price": 5200 }
   ],
   "shop": { "featured": 4, "daily": 6 },
   "pass": {

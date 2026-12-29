@@ -14,7 +14,20 @@ export async function against({ skill, trials = 8, noBuild = false, shoots = tru
     const you = match.join('you', 'You', () => ({ ...command, moveX: Math.floor(match.time * 0.8) % 2 ? 1 : -1 })), foe = match.join('bot', 'Bot', (p, dt) => bot.step(p, dt));
     bot = new Bot({ match, player: foe, skill, ability: createAbility(skill), persona: createPersona('tobin', random), random });
     match.pace.focus = you; match.clock = 0; match.step();
-    let at; for (let i = 0; i < 4000 && !at; i++) { const x = (random() - 0.5) * 600, z = (random() - 0.5) * 600; if (match.nav.open(x, z) && match.nav.straight(x, z, x, z + distance) && Math.abs(match.nav.height(x, z) - match.nav.height(x, z + distance)) < 1) at = [x, z]; }
+    let at, fallback;
+    const flatLane = (x, z) => {
+      const y = match.nav.height(x, z);
+      for (let d = 0; d <= distance; d += 2) if (!match.nav.open(x, z + d) || Math.abs(match.nav.height(x, z + d) - y) > 0.5) return false;
+      return true;
+    };
+    // Keep the skill comparison on a controlled firing lane, not on a new roof or hillside.
+    for (let i = 0; i < 4000 && !at; i++) {
+      const x = (random() - 0.5) * 600, z = (random() - 0.5) * 600;
+      if (!match.nav.open(x, z) || !match.nav.straight(x, z, x, z + distance) || Math.abs(match.nav.height(x, z) - match.nav.height(x, z + distance)) >= 1) continue;
+      fallback ??= [x, z];
+      if (flatLane(x, z) && Math.abs(match.nav.height(x, z) - match.nav.height(x, z + distance)) < 0.5) at = [x, z];
+    }
+    at ??= fallback ?? [0, 0];
     for (const [p, z] of [[you, 0], [foe, distance]]) { p.aboard = false; p.body.collider.setEnabled(true); p.teleport([at[0], match.nav.height(at[0], at[1] + z) + 0.05, at[1] + z], z ? Math.PI : 0); p.landedAt = -99; }
     match.phase = 'play'; match.ship.gone = true; match.storm.beyond = () => -50;
     foe.inventory.add({ kind: 'gun', type: 'ar', rarity: 1, ammo: 30 }); foe.inventory.add({ kind: 'ammo', type: 'medium', count: 200 }); foe.inventory.add({ kind: 'heal', type: 'shield', count: 1 });

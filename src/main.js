@@ -133,7 +133,7 @@ class App {
     ask({ title: 'The match ended', text: `${why} ${kept ? 'What you did until then counts.' : 'Nothing was recorded.'}`, yes: 'OK', no: null });
   }
 
-  toLobby(page = 'play') {
+  toLobby(page = 'play', arg) {
     if (page === 'play' && this.mode === this.harbor && this.mode?.live) page = 'friends';
     this.room.setDoing('lobby');
     this.loop.unseen(false);
@@ -143,7 +143,7 @@ class App {
     this.input.setActive(false);
     this.#enter(this.lobbyScene);
     this.loop.paused = false;
-    this.lobby.show(page);
+    this.lobby.show(page, arg);
     music(true);
   }
 

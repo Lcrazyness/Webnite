@@ -2,6 +2,7 @@
 // inside a match: whatever starts with ">" goes on to the seat named after it, with the sender's seat in its place.
 import { randomBytes, randomInt } from 'node:crypto';
 import { WebSocketServer } from 'ws';
+import online from '../config/online.json' with { type: 'json' };
 
 export const PATH = '/online';
 /** No letters or digits that look alike. */
@@ -16,12 +17,12 @@ const LIMITS = {
   rooms: 200, sockets: 600, perAddress: 80, // A whole school can share one address.
   messageBytes: 16384, perSecond: 1500, bytesPerSecond: 600000, // Two seconds of either may arrive at once.
   tries: 12, // Wrong codes a minute, for one address.
-  graceMs: 25000, // How long a dropped player's seat is kept.
+  graceMs: online.seatGraceMs, // Keep a dropped seat long enough for a real reconnect.
   aloneMs: 20 * 60000, quietMs: 30 * 60000, mostMs: 4 * 3600000,
   people: 16, // Real players in one battle royale. One of their computers feeds all the others, so this cannot be 100.
   gatherMs: 20000, // How long a queue waits for more people before bots take the other places.
-  judgeMs: 6000, // How long the computer that runs a match may be gone before another one takes over.
-  beatMs: 20000, sweepMs: 5000,
+  judgeMs: online.hostGraceMs, // A host gets the same grace period before another computer takes over.
+  sleepTerminateMs: online.sleepTerminateMs, beatMs: 20000, sweepMs: 5000,
 };
 
 /**
@@ -227,7 +228,7 @@ export function attachRooms(server, limits = {}) {
     ws.address = String(req.headers['x-forwarded-for'] ?? req.socket.remoteAddress).split(',')[0].trim();
     const n = perAddress.get(ws.address) ?? 0;
     perAddress.set(ws.address, n + 1);
-    Object.assign(ws, { seat: null, count: 0, bytes: 0, at: Date.now(), beats: true });
+    Object.assign(ws, { seat: null, count: 0, bytes: 0, at: Date.now(), pongAt: Date.now(), beats: true });
     ws.on('close', () => {
       const left = (perAddress.get(ws.address) ?? 1) - 1;
       if (left > 0) perAddress.set(ws.address, left); else perAddress.delete(ws.address);
@@ -239,7 +240,7 @@ export function attachRooms(server, limits = {}) {
       if (seat.match?.judge === seat) setTimeout(() => { if (!seat.ws) quit(seat); }, most.judgeMs).unref?.();
     });
     ws.on('error', () => {});
-    ws.on('pong', () => { ws.beats = true; });
+    ws.on('pong', () => { ws.beats = true; ws.pongAt = Date.now(); });
     ws.on('message', (data, binary) => heard(ws, data, binary));
     if (n >= most.perAddress || wss.clients.size > most.sockets) { refuse(ws, 'busy'); ws.close(1013); }
   });
@@ -253,8 +254,8 @@ export function attachRooms(server, limits = {}) {
       if (here(room).some((s) => s.match)) continue;
       if (now - room.made > most.mostMs || (here(room).length > 1 ? now - room.heard > most.quietMs : now - room.since > most.aloneMs)) close(room, 'idle');
     }
-    // A computer that went to sleep stops talking long before its connection closes. Loading may take long, so wait at first.
-    for (const { judge, made } of matches) if (judge.ws && now - made > 100000 && now - judge.ws.at > 9000) judge.ws.terminate();
+    // A computer that went to sleep stops answering pings. Loading may take long, so wait at first; a live host keeps its seat.
+    for (const { judge, made } of matches) if (judge.ws && now - made > 100000 && now - Math.max(judge.ws.at, judge.ws.pongAt ?? 0) > most.sleepTerminateMs) judge.ws.terminate();
     for (const [address, list] of wrong) if (now - list.at(-1) > 60000) wrong.delete(address);
   }, most.sweepMs);
   beat.unref?.(); sweep.unref?.();

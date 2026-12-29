@@ -4,6 +4,7 @@ on:
   push:
     branches: [main]
     paths:
+      - '.github/workflows/pages.yml'
       - 'index.html'
       - 'src/**'
       - 'shared/**'
@@ -52,6 +53,10 @@ jobs:
 
       - name: Build standalone HTML game
         run: npm run build:single
+
+      # Serve the self-contained game so Pages does not need to fetch GLB models at startup.
+      - name: Use the self-contained game on Pages
+        run: cp playable/WEBNITE.html dist/index.html
 
       - name: Configure GitHub Pages
         uses: actions/configure-pages@v5

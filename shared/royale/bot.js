@@ -31,6 +31,8 @@ export class Bot {
     this.skip = new Set();
     this.called = -99; this.flee = 0; this.order = null;
     this.target = this.#chooseLanding();
+    // Vehicle driving is a separate decision from walking. Keeping its target here also makes a storm change easy to follow.
+    this.vehicleGoal = null; this.vehicleStuck = 0; this.vehicleReverse = 0; this.vehicleLast = null; this.leaveVehicle = false;
   }
 
   /** The person this bot plays for: the first on its team who is still in. */
@@ -154,6 +156,76 @@ export class Bot {
     return best;
   }
 
+  /** A nearby car is useful when the safe circle is far away, or on an occasional quiet roam. */
+  #nearestVehicle(max) {
+    const { match, player } = this, p = player.position;
+    let best = null, score = Infinity;
+    for (const v of match.vehicles.all) {
+      if (v.broken || v.rules.water || match.time < (this.vehicleCooldown ?? 0)) continue;
+      const d = flat(v, p);
+      if (d > max || match.storm.beyond(v) > -2 || v.riders.length >= v.rules.seats.length || v.riders.some((o) => o.team !== player.team)) continue;
+      const value = d - (v.riders.length ? 5 : 0) - (this.#late ? 18 : 0);
+      if (value < score) { score = value; best = v; }
+    }
+    return best;
+  }
+
+  #vehicle() {
+    const { match, player, random } = this, p = player.position;
+    if (player.state !== 'ground' || player.aboard || player.vehicle || match.phase === 'wait' || match.time < (this.vehicleCooldown ?? 0)) return false;
+    // The one-on-one training lab is deliberately on foot; vehicles belong to a full match.
+    if (match.size <= 2) return false;
+    const late = this.#late, far = late ? flat(p, match.storm.next) - match.storm.next.radius : 0;
+    const quietRoam = !this.boss && !this.known && this.goalKind === 'roam' && random() < 0.08 + this.skill * 0.16;
+    if (!(late && far > 35) && !quietRoam) return false;
+    // A bot driving away from its person would strand them; stay with a nearby human teammate instead.
+    if (this.boss && !this.boss.vehicle && flat(this.boss.position, p) > 22) return false;
+    const v = this.#nearestVehicle(late ? 100 : 42);
+    return v ? this.#go('vehicle', v.x, v.z, v) : false;
+  }
+
+  /** Drive with the same gas, steering and brake commands a person uses. */
+  #ride(dt) {
+    const { match, player, command: c } = this, v = player.vehicle;
+    if (!v) { this.vehicleGoal = null; return c; }
+    const driver = v.riders[0] === player;
+    if (!driver || v.broken) {
+      if (v.broken || !v.riders.length || this.leaveVehicle) this.leaveVehicle = true;
+      return c;
+    }
+    const p = player.position, now = match.time, late = this.#late, next = match.storm.next;
+    let goal = this.vehicleGoal;
+    if (late || !goal || now > goal.until) {
+      if (late) {
+        const a = Math.atan2(p.z - next.z, p.x - next.x) + this.#turn * 0.45, r = Math.max(0, next.radius * 0.42);
+        const to = match.nav.nearest(next.x + Math.cos(a) * r, next.z + Math.sin(a) * r, 20) ?? next;
+        goal = { x: to.x, z: to.z, kind: 'storm', until: now + 12 };
+      } else {
+        const places = match.island.places, at = places[(match.players.indexOf(player) + Math.floor(now / 20)) % places.length];
+        goal = { x: at.x, z: at.z, kind: 'roam', until: now + 24 };
+      }
+      this.vehicleGoal = goal;
+    }
+    // If the wheels are not making progress, back up briefly instead of pushing through a wall forever.
+    if (!this.vehicleLast || now - this.vehicleLast.at > 0.75) {
+      const moved = this.vehicleLast ? Math.hypot(v.x - this.vehicleLast.x, v.z - this.vehicleLast.z) : 99;
+      if (Math.abs(v.speed) > 2 && moved < 0.35) this.vehicleStuck += 0.75; else this.vehicleStuck = Math.max(0, this.vehicleStuck - 0.4);
+      this.vehicleLast = { x: v.x, z: v.z, at: now };
+      if (this.vehicleStuck > 1.1 && now >= (this.vehicleReverseUntil ?? 0)) this.vehicleReverseUntil = now + 0.9;
+      if (this.vehicleStuck > 4) { this.leaveVehicle = true; this.vehicleCooldown = now + 15; this.vehicleGoal = null; }
+    }
+    const reversing = now < (this.vehicleReverseUntil ?? 0), d = flat(goal, p), desired = Math.atan2(goal.x - p.x, goal.z - p.z), off = angleTo(v.yaw, desired);
+    let gas = d < 14 ? 0.18 : d < 35 ? 0.48 : 1, brake = false;
+    if (reversing) { gas = -0.7; brake = false; } else if (Math.abs(off) > 1.25 && Math.abs(v.speed) > 4) { gas = 0; brake = true; } else if (Math.abs(off) > 0.72 && Math.abs(v.speed) > 5) { gas = 0.12; brake = true; }
+    const direction = Math.sign(gas || v.speed || 1), steer = clamp(-off * 1.8 * direction, -1, 1);
+    const arrived = goal.kind === 'roam' ? d < 18 : match.storm.beyond(p) < -8 && d < Math.max(10, next.radius * 0.65);
+    c.yaw = desired; c.pitch = 0; c.moveX = steer; c.moveZ = gas; c.jump = brake; c.sprint = c.crouch = c.fire = c.reload = c.aim = false;
+    if (arrived || this.leaveVehicle || (v.hp < v.most * 0.18 && this.skill < 0.55)) {
+      c.use = true; this.leaveVehicle = false; this.vehicleGoal = null; this.vehicleCooldown = now + 8; this.vehicleStuck = 0; this.path = []; this.goal = null; this.goalKind = ''; this.think = 0;
+    }
+    return c;
+  }
+
   #go(kind, x, z, extra = null) { this.goalKind = kind; this.goal = { x, z, extra }; this.path = this.match.nav.path(this.player.position.x, this.player.position.z, x, z, kind === 'fight' ? 900 : 2600); this.stuck = 0; return true; }
 
   /** Is someone close enough to be the first thing to deal with? */
@@ -176,6 +248,7 @@ export class Bot {
     ['near enemy', (b) => b.#threat && !b.#deadly(8) && b.#fight(true)],
     ['fallen teammate', (b) => b.#rescue()],
     ['loot at my feet', (b) => b.#late && b.#snatch()],
+    ['drive to safety', (b) => b.#vehicle()],
     ['storm', (b) => b.#late && b.#run()],
     ['keep up with my person', (b) => b.#strayed && b.#escort()],
     ['break off', (b) => b.#retreat()],
@@ -328,6 +401,13 @@ export class Bot {
 
   #arrive() {
     const { goal, goalKind, match, player } = this;
+    if (goalKind === 'vehicle') {
+      const v = goal.extra;
+      if (!v || v.broken || match.time < (this.vehicleCooldown ?? 0)) { this.think = 0; return; }
+      if (match.vehicles.enter(player, v)) { this.vehicleGoal = null; this.vehicleLast = null; this.vehicleStuck = 0; }
+      else this.vehicleCooldown = match.time + 3;
+      this.think = 0; return;
+    }
     if (goalKind === 'give') return this.#give(goal.extra);
     if (goalKind === 'harvest') { const t = goal.extra; this.chop ||= match.time; if (t.broken || match.time - this.chop > 9) { this.skip.add(t); this.think = 0; } else if (player.inventory.active === 0) this.command.fire = true; return; }
     if (goalKind === 'card' || goalKind === 'tower') { this.command.use = true; return; }
@@ -462,6 +542,7 @@ export class Bot {
     if (this.look <= 0) { this.#watch(0.2 - this.look); this.look = 0.2; }
     const fighting = this.known && this.age < 1.2 && this.armed;
     if (player.state === 'swim') { const to = match.nav.nearest(p.x, p.z, 40) ?? { x: 0, z: 0 }; this.yaw += angleTo(this.yaw, Math.atan2(to.x - p.x, to.z - p.z)) * Math.min(1, 6 * dt); c.yaw = this.yaw; c.moveZ = 1; c.jump = true; return c; }
+    if (player.vehicle) return this.#ride(dt);
     const again = match.time > (this.planned ?? 0) + 0.4;
     if (this.think <= 0 || again && (fighting && (!['fight', 'storm', 'cover', 'revive', 'flee'].includes(this.goalKind) || ['storm', 'flee'].includes(this.goalKind) && this.#threat && !this.#deadly(8) && this.flee < match.time)) || again && (!this.armed && this.#threat && !['item', 'brawl', 'flee', 'revive'].includes(this.goalKind))) { this.soon = false; this.planned = match.time; this.#plan(); this.think = this.soon ? 0.8 : (fighting || this.#late || this.goalKind === 'brawl' ? 0.9 : 2.2) * (0.7 + random() * 0.6); }
     const healing = this.#choose();
@@ -471,7 +552,7 @@ export class Bot {
     // Follow the path.
     while (this.path.length && flat(this.path[0], p) < 0.9) this.path.shift();
     let x = 0, z = 0, far = this.path.length ? flat(this.path.at(-1), p) : 0;
-    if (this.path.length) { const d = flat(this.path[0], p) || 1; x = (this.path[0].x - p.x) / d; z = (this.path[0].z - p.z) / d; } else if (this.goal && !fighting) { if (flat(this.goal, p) < (this.goalKind === 'revive' ? 1.9 : this.goalKind === 'give' ? 3.4 : this.goalKind === 'harvest' ? 2.6 : 1.7)) this.#arrive(); else this.think = Math.min(this.think, 0.1); }
+    if (this.path.length) { const d = flat(this.path[0], p) || 1; x = (this.path[0].x - p.x) / d; z = (this.path[0].z - p.z) / d; } else if (this.goal && !fighting) { const reach = this.goalKind === 'vehicle' ? 5 : this.goalKind === 'revive' ? 1.9 : this.goalKind === 'give' ? 3.4 : this.goalKind === 'harvest' ? 2.6 : 1.7; if (flat(this.goal, p) < reach) this.#arrive(); else this.think = Math.min(this.think, 0.1); }
 
     let yaw = x || z ? Math.atan2(x, z) : this.goalKind === 'guard' ? this.watchYaw + Math.sin(match.time * 0.7 + player.team) * 0.5 : this.yaw + Math.sin(match.time * 0.9 + player.team) * dt * 1.2, pitch = 0, d = 20;
     if (this.known && this.age < 2.5) {
