@@ -12,8 +12,17 @@ export class TouchControls {
   constructor({ input, act }) {
     Object.assign(this, { input, act, stick: null, looks: new Map(), lifts: new Map() });
     const e = this.e = {}, b = (key, action, label, draw, { hold = false, look = false, cls = '' } = {}) => {
-      const el = e[key] = h(`div.tb.${key}${cls}`, { role: 'button', 'aria-label': label, 'data-touch': key }, draw);
+      const el = e[key] = h(`div.tb.${key}${cls}`, { role: 'button', tabindex: 0, 'aria-label': label, 'data-touch': key }, draw);
       el.addEventListener('pointerdown', (ev) => this.#down(ev, el, action, hold, look));
+      const keyId = `key:${key}`;
+      el.addEventListener('keydown', (ev) => {
+        if (ev.repeat || (ev.key !== 'Enter' && ev.key !== ' ')) return;
+        ev.preventDefault(); ev.stopPropagation();
+        this.#down({ pointerType: 'keyboard', button: 0, pointerId: keyId, clientX: 0, clientY: 0, preventDefault() {}, stopPropagation() {} }, el, action, hold, look);
+      });
+      const release = () => this.#up({ pointerId: keyId });
+      el.addEventListener('keyup', (ev) => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); ev.stopPropagation(); release(); } });
+      el.addEventListener('blur', release);
       return el;
     };
     this.root = h('div#touch', { hidden: true },
@@ -113,5 +122,6 @@ export class TouchControls {
     put('build', royale && s.canBuild && free); put('turn', !!s.build); put('material', !!s.build); put('edit', royale && s.canBuild && free && building);
     for (const p of PIECES) { put(p, !!s.build); e[p].classList.toggle('on', s.build === p); }
     e.build.classList.toggle('on', building); e.aim.classList.toggle('on', input.held.has('aim')); e.crouch.classList.toggle('on', input.held.has('crouch'));
+    for (const [key, on] of [['build', building], ['aim', input.held.has('aim')], ['crouch', input.held.has('crouch')]]) e[key].setAttribute('aria-pressed', String(on));
   }
 }

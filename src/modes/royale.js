@@ -12,6 +12,7 @@ import { RAPIER } from '../../shared/world/physics.js';
 import { engine, listenFrom, play } from '../core/audio.js';
 import { device } from '../core/device.js';
 import { RENDER_DISTANCE_SCALE, settings } from '../core/settings.js';
+import { ReplayRecorder } from '../core/replays.js';
 import { store } from '../core/store.js';
 import { Actor } from '../game/actor.js';
 import { FollowCamera } from '../game/camera.js';
@@ -82,6 +83,7 @@ export class RoyaleMode {
     this.tally = { built: 0, healed: 0, places: new Set() };
     this.pings = [];
     you.emote = null;
+    this.replay = new ReplayRecorder({ match, player: you, mode: options.mode, online: !!plan }).start();
     hearMatch(this);
     this.follow.yaw = 0; this.follow.pitch = -0.1;
     this.hud.start();
@@ -259,6 +261,7 @@ export class RoyaleMode {
     match.step();
     this.online?.step();
     if (!this.match) return; // The match was stopped.
+    this.replay?.capture();
     this.time += 1 / 60;
     if (settings.autoPickup && match.sim.ticks % 12 === 0 && match.canAct(player)) { const f = match.reachFor(player); if (f?.kind === 'item' && ['gun', 'heal'].includes(f.target.item.kind) && player.inventory.slots.includes(null)) match.take(player, f.target); }
     if (player.state === 'ground' && !player.aboard && match.phase !== 'wait') { const at = match.island.terrain.placeAt(player.position.x, player.position.z); if (at && !this.tally.places.has(at.id)) { this.tally.places.add(at.id); this.hud.place(at.name); } }
@@ -275,10 +278,11 @@ export class RoyaleMode {
   finish(place) {
     if (this.done) return;
     const { player, match, tally } = this, s = player.score, wins = place === 1;
-    const result = { mode: this.options.mode, ranked: !!match.mode.ranked, place, noBuild: !match.mode.build, teams: Math.ceil(match.size / match.mode.team), seconds: s.seconds || match.time, elims: s.elims, damage: s.damage, heads: s.heads, opened: s.opened, mats: s.mats, built: tally.built, healed: tally.healed, places: tally.places.size, revives: s.revives, at: Date.now() };
-    const before = store.profile, out = finishMatch(before, result);
+    const result = { mode: this.options.mode, ranked: !!match.mode.ranked, place, noBuild: !match.mode.build, teams: Math.ceil(match.size / match.mode.team), seconds: s.seconds || match.time, elims: s.elims, damage: s.damage, heads: s.heads, opened: s.opened, mats: s.mats, built: tally.built, healed: tally.healed, places: tally.places.size, revives: s.revives, shots: player.weapon.shots, hits: player.weapon.hits, at: Date.now() };
+    const before = store.profile, out = finishMatch(before, result), saved = this.replay?.finish(result);
     store.set(out.profile);
-    this.done = { ...out, before, result, tier: tierOf(this.skill), by: player.out ? player.eliminatedBy : null };
+    this.done = { ...out, before, result, replay: saved?.ok ? this.replay.id : null, replayError: !!saved && !saved.ok, tier: tierOf(this.skill), by: player.out ? player.eliminatedBy : null };
+    this.replay = null;
     this.#stopBuilding();
     if (this.panel) this.open(null);
     this.hud.over(wins);
@@ -289,7 +293,7 @@ export class RoyaleMode {
     const { app, plans } = this;
     app.hold(true); if (this.panel) this.open(null); app.chat.show(false);
     if (plans) this.done.online = { names: plans.fighters.filter((f) => !f.mine && f.seat < 4).map((f) => f.name), people: plans.fighters.length, bots: this.match.size - plans.fighters.length };
-    showSummary(this.done, { again: () => app.again(this.options), lobby: () => app.toLobby(), watch: this.match.phase !== 'over' && this.match.living.length > 1 ? () => this.spectate() : null });
+    showSummary(this.done, { again: () => app.again(this.options), lobby: () => app.toLobby(), watch: this.match.phase !== 'over' && this.match.living.length > 1 ? () => this.spectate() : null, replay: this.done.replay ? () => app.toLobby('replays', this.done.replay) : null });
   }
 
   /** Leaving early still counts the match, at the place you had. */
@@ -304,6 +308,7 @@ export class RoyaleMode {
     for (const a of this.actors.values()) a.salvager.model.visible = false;
     this.you.salvager.model.removeFromParent();
     this.field.dispose(); this.field = null;
+    this.replay?.dispose(); this.replay = null;
     this.unhear?.();
     this.match.sim.world.free();
     this.match = null;

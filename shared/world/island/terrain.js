@@ -3,7 +3,7 @@
 import { clamp, lerp, smooth } from '../../sim/math.js';
 import { createRandom } from '../../sim/random.js';
 
-export const SIZE = 2304, CELL = 4, N = SIZE / CELL, HALF = SIZE / 2;
+export const SIZE = 2488, CELL = 4, N = SIZE / CELL, HALF = SIZE / 2;
 
 const hash = (x, z) => { const s = Math.sin(x * 127.1 + z * 311.7) * 43758.5453; return s - Math.floor(s); };
 export function noise(x, z) {
@@ -70,10 +70,20 @@ export const PLACES = [
   { id: 'resort', name: 'Coral Resort', x: 829, z: 157, r: 36, y: 5 },
   { id: 'bones', name: 'The Boneyard', x: 786, z: -330, r: 36, y: 7 },
   { id: 'suburb', name: 'Pepper Park', x: -188, z: 832, r: 36, y: 6 },
+  // A new outer ring, connected to the old roads and to one another.
+  { id: 'glasswing', name: 'Glasswing Point', x: 900, z: 0, r: 38, y: 7 },
+  { id: 'sunspire', name: 'Sunspire Heights', x: 450, z: 779, r: 38, y: 10 },
+  { id: 'frostreach', name: 'Frostreach Camp', x: -450, z: 779, r: 38, y: 10 },
+  { id: 'westwatch', name: 'Westwatch Ruins', x: -900, z: 0, r: 38, y: 8 },
+  { id: 'ironwood', name: 'Ironwood Crossing', x: -450, z: -779, r: 38, y: 8 },
+  { id: 'redrock', name: 'Redrock Basin', x: 450, z: -779, r: 38, y: 7 },
 ];
 const at = (id) => PLACES.find((p) => p.id === id);
-const LAKE = { x: 172, z: -78, r: 58 }, COAST = 970;
-const ROADS = [['clockwork', 'gutter'], ['gutter', 'wheel'], ['wheel', 'docks'], ['clockwork', 'pines'], ['pines', 'docks'], ['pines', 'depot'], ['clockwork', 'depot'], ['depot', 'ribs'], ['depot', 'glass'], ['depot', 'salt'], ['salt', 'quarry'], ['quarry', 'docks'], ['salt', 'ribs'], ['ribs', 'orchard'], ['orchard', 'glass'], ['glass', 'row'], ['clockwork', 'star'], ['star', 'row'], ['clockwork', 'barrow'], ['clockwork', 'mill'], ['barrow', 'camp'], ['camp', 'cliff'], ['barrow', 'motel'], ['motel', 'ruins'], ['mill', 'ruins'], ['mill', 'fort'], ['fort', 'gutter'], ['row', 'camp'], ['wheel', 'arena'], ['arena', 'gulch'], ['gulch', 'docks'], ['gulch', 'quarry'], ['arena', 'steam'], ['steam', 'clockwork'], ['steam', 'titan'], ['titan', 'fort'], ['titan', 'mill'], ['mill', 'field'], ['field', 'fort'], ['field', 'ruins'], ['keep', 'motel'], ['keep', 'barrow'], ['keep', 'lodge'], ['lodge', 'cliff'], ['track', 'clockwork'], ['track', 'mill'], ['track', 'barrow'], ['wreck', 'row'], ['wreck', 'camp'], ['crane', 'row'], ['crane', 'star'], ['crane', 'glass'], ['lane', 'star'], ['lane', 'depot'], ['lane', 'glass'], ['garden', 'orchard'], ['garden', 'echo'], ['garden', 'lane'], ['echo', 'salt'], ['echo', 'depot'], ['reed', 'pines'], ['reed', 'depot'], ['reed', 'clockwork'], ['village', 'glass'], ['village', 'huts'], ['village', 'logging'], ['huts', 'row'], ['huts', 'cove'], ['cove', 'wreck'], ['cove', 'mine'], ['mine', 'cliff'], ['mine', 'ski'], ['ski', 'igloo'], ['ski', 'cliff'], ['igloo', 'lodge'], ['igloo', 'suburb'], ['suburb', 'motel'], ['suburb', 'light'], ['light', 'school'], ['school', 'ruins'], ['school', 'temple'], ['temple', 'field'], ['temple', 'petal'], ['petal', 'fort'], ['petal', 'mall'], ['mall', 'gutter'], ['mall', 'resort'], ['resort', 'wheel'], ['resort', 'solar'], ['solar', 'arena'], ['solar', 'bones'], ['bones', 'docks'], ['bones', 'oasis'], ['oasis', 'quarry'], ['oasis', 'pyramid'], ['pyramid', 'gas'], ['pyramid', 'quarry'], ['gas', 'salt'], ['gas', 'port'], ['port', 'ribs'], ['port', 'turbine'], ['turbine', 'farm'], ['turbine', 'ribs'], ['farm', 'orchard'], ['farm', 'logging'], ['logging', 'orchard']]
+const LAKE = { x: 172, z: -78, r: 58 }, COAST = 1048;
+const ROADS = [['clockwork', 'gutter'], ['gutter', 'wheel'], ['wheel', 'docks'], ['clockwork', 'pines'], ['pines', 'docks'], ['pines', 'depot'], ['clockwork', 'depot'], ['depot', 'ribs'], ['depot', 'glass'], ['depot', 'salt'], ['salt', 'quarry'], ['quarry', 'docks'], ['salt', 'ribs'], ['ribs', 'orchard'], ['orchard', 'glass'], ['glass', 'row'], ['clockwork', 'star'], ['star', 'row'], ['clockwork', 'barrow'], ['clockwork', 'mill'], ['barrow', 'camp'], ['camp', 'cliff'], ['barrow', 'motel'], ['motel', 'ruins'], ['mill', 'ruins'], ['mill', 'fort'], ['fort', 'gutter'], ['row', 'camp'], ['wheel', 'arena'], ['arena', 'gulch'], ['gulch', 'docks'], ['gulch', 'quarry'], ['arena', 'steam'], ['steam', 'clockwork'], ['steam', 'titan'], ['titan', 'fort'], ['titan', 'mill'], ['mill', 'field'], ['field', 'fort'], ['field', 'ruins'], ['keep', 'motel'], ['keep', 'barrow'], ['keep', 'lodge'], ['lodge', 'cliff'], ['track', 'clockwork'], ['track', 'mill'], ['track', 'barrow'], ['wreck', 'row'], ['wreck', 'camp'], ['crane', 'row'], ['crane', 'star'], ['crane', 'glass'], ['lane', 'star'], ['lane', 'depot'], ['lane', 'glass'], ['garden', 'orchard'], ['garden', 'echo'], ['garden', 'lane'], ['echo', 'salt'], ['echo', 'depot'], ['reed', 'pines'], ['reed', 'depot'], ['reed', 'clockwork'], ['village', 'glass'], ['village', 'huts'], ['village', 'logging'], ['huts', 'row'], ['huts', 'cove'], ['cove', 'wreck'], ['cove', 'mine'], ['mine', 'cliff'], ['mine', 'ski'], ['ski', 'igloo'], ['ski', 'cliff'], ['igloo', 'lodge'], ['igloo', 'suburb'], ['suburb', 'motel'], ['suburb', 'light'], ['light', 'school'], ['school', 'ruins'], ['school', 'temple'], ['temple', 'field'], ['temple', 'petal'], ['petal', 'fort'], ['petal', 'mall'], ['mall', 'gutter'], ['mall', 'resort'], ['resort', 'wheel'], ['resort', 'solar'], ['solar', 'arena'], ['solar', 'bones'], ['bones', 'docks'], ['bones', 'oasis'], ['oasis', 'quarry'], ['oasis', 'pyramid'], ['pyramid', 'gas'], ['pyramid', 'quarry'], ['gas', 'salt'], ['gas', 'port'], ['port', 'ribs'], ['port', 'turbine'], ['turbine', 'farm'], ['turbine', 'ribs'], ['farm', 'orchard'], ['farm', 'logging'], ['logging', 'orchard'],
+  ['glasswing', 'resort'], ['glasswing', 'solar'], ['glasswing', 'sunspire'], ['sunspire', 'school'], ['sunspire', 'temple'], ['sunspire', 'frostreach'],
+  ['frostreach', 'igloo'], ['frostreach', 'suburb'], ['frostreach', 'westwatch'], ['westwatch', 'huts'], ['westwatch', 'cove'], ['westwatch', 'ironwood'],
+  ['ironwood', 'farm'], ['ironwood', 'turbine'], ['ironwood', 'redrock'], ['redrock', 'gas'], ['redrock', 'pyramid'], ['redrock', 'glasswing']]
   .map((ids) => ids.map(at));
 
 /** The roads that come near a 64 m square, so each lookup checks two or three instead of sixty. */
@@ -124,7 +134,7 @@ export const HOMES = [];
 {
   const random = createRandom(905), gap = (list, x, z, more) => list.every((p) => Math.hypot(p.x - x, p.z - z) > p.r + more);
   for (let i = 0; i < 16000 && HOMES.length < 100; i++) {
-    const a = random() * Math.PI * 2, r = Math.sqrt(random()) * 880, x = Math.round(Math.sin(a) * r), z = Math.round(Math.cos(a) * r), y = wild(x, z);
+    const a = random() * Math.PI * 2, r = Math.sqrt(random()) * (COAST - 50), x = Math.round(Math.sin(a) * r), z = Math.round(Math.cos(a) * r), y = wild(x, z);
     if (y < 3.5 || y > 21 || !gap(PLACES, x, z, 26) || !gap(HOMES, x, z, 48) || Math.hypot(x - LAKE.x, z - LAKE.z) < LAKE.r + 24) continue;
     const near = Math.min(...[...roadsNear(x, z), [PLACES[0], PLACES[1]]].map(([p, q]) => toLine(x, z, p, q)));
     if (near < 15 || near > 34 || Math.abs(wild(x + 8, z) - wild(x - 8, z)) + Math.abs(wild(x, z + 8) - wild(x, z - 8)) > 5) continue;
@@ -137,7 +147,7 @@ export const FINDS = [];
 {
   const random = createRandom(331), gap = (list, x, z, more) => list.every((p) => Math.hypot(p.x - x, p.z - z) > p.r + more);
   for (let i = 0; i < 9000 && FINDS.length < 120; i++) {
-    const a = random() * Math.PI * 2, r = Math.sqrt(random()) * 900, x = Math.round(Math.sin(a) * r), z = Math.round(Math.cos(a) * r), y = wild(x, z);
+    const a = random() * Math.PI * 2, r = Math.sqrt(random()) * (COAST - 30), x = Math.round(Math.sin(a) * r), z = Math.round(Math.cos(a) * r), y = wild(x, z);
     if (y < 2.6 || y > 26 || !gap(PLACES, x, z, 34) || !gap(HOMES, x, z, 34) || !gap(FINDS, x, z, 52) || Math.hypot(x - LAKE.x, z - LAKE.z) < LAKE.r + 16) continue;
     if (Math.min(99, ...roadsNear(x, z).map(([p, q]) => toLine(x, z, p, q))) < 14 || Math.abs(wild(x + 6, z) - wild(x - 6, z)) + Math.abs(wild(x, z + 6) - wild(x, z - 6)) > 4.5) continue;
     FINDS.push({ x, z, y, r: 7 });

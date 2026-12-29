@@ -52,7 +52,11 @@ test('a solo match from the Play button to the results and back', async ({ page 
 
   await page.evaluate(() => { const { match, player } = window.webnite; player.safe = false; player.hurt(1e3, { from: match.living.find((o) => o.brain), how: 'ar', distance: 20 }); });
   await expect(page.locator('#summary')).toBeVisible({ timeout: 60000 });
-  await page.locator('#sum-lobby').click();
+  await expect(page.locator('#sum-replay')).toBeVisible();
+  await page.locator('#sum-replay').click();
+  await expect(page.locator('.replay-map')).toBeVisible();
+  await expect(page.locator('.replay-side')).toContainText('Accuracy');
+  await page.locator('[data-tab="play"]').click();
   await expect(page.locator('#play')).toBeVisible();
   expect(await page.evaluate(() => window.webnite.store.profile.history.length)).toBe(1);
   expect(problems).toEqual([]);

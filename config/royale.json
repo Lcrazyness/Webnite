@@ -19,7 +19,7 @@
     }
   },
   "storm": {
-    "first": 1250,
+    "first": 1350,
     "lootSeconds": 100,
     "phases": [
       {

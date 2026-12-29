@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { bundlePrice, BUNDLES, buy, buyPass, canClaim, claimQuest, claimTier, cleanProfile, equip, finishMatch, freshProfile, ITEMS, itemOf, kitOf, PASS, questsFor, refreshQuests, shopFor } from '../../shared/rules/profile.js';
 
 const NOW = Date.UTC(2026, 11, 22, 12);
-const result = (more = {}) => ({ mode: 'solo', place: 40, teams: 100, seconds: 180, elims: 2, damage: 250, heads: 1, opened: 3, mats: 0, built: 0, healed: 1, places: 1, revives: 0, at: NOW, ...more });
+const result = (more = {}) => ({ mode: 'solo', place: 40, teams: 100, seconds: 180, elims: 2, damage: 250, heads: 1, opened: 3, mats: 0, built: 0, healed: 1, places: 1, revives: 0, shots: 20, hits: 10, at: NOW, ...more });
 
 describe('profile', () => {
   it('starts with one salvager and the hero, wearing the salvager', () => {
@@ -61,7 +61,8 @@ describe('pass and quests', () => {
   });
   it('a match moves quests, stats, level and Cogs', () => {
     const p = refreshQuests(freshProfile(), NOW), out = finishMatch(p, result({ place: 1, elims: 5 }));
-    expect(out.profile.stats).toMatchObject({ matches: 1, wins: 1, elims: 5, bestPlace: 1 });
+    expect(out.profile.stats).toMatchObject({ matches: 1, wins: 1, elims: 5, bestPlace: 1, shots: 20, hits: 10 });
+    expect(out.profile.history[0]).toMatchObject({ built: 0, revives: 0, shots: 20, hits: 10, places: 1 });
     expect(out.unlocked).toContain('umbrella');
     expect(out.profile.cogs).toBeGreaterThan(p.cogs); expect(out.levels).toBeGreaterThan(0);
     const all = Object.values(questsFor(out.profile, NOW)).flat();

@@ -15,6 +15,7 @@ import { careerPage } from './pages/career.js';
 import { lockerPage } from './pages/locker.js';
 import { passPage } from './pages/pass.js';
 import { questsPage } from './pages/quests.js';
+import { replaysPage } from './pages/replays.js';
 import { fillScreen } from '../core/device.js';
 import { friendsPage } from './pages/friends.js';
 import { settingsPage } from './pages/settings.js';
@@ -36,7 +37,7 @@ export const MODES = {
   explore: { name: 'Free practice', text: 'Swing, swim and run the courses', art: ['#1E6B4A', '#6BCF8E', '#F3FFC8'], group: 'Harbor' },
 };
 const TABS = { play: 'Play', shop: 'Shop', locker: 'Locker', pass: 'Passes', quests: 'Quests', career: 'Career', settings: 'Settings' };
-const PAGES = { play: playPage, locker: lockerPage, shop: shopPage, pass: passPage, quests: questsPage, career: careerPage, settings: settingsPage, teams: teamsPage, friends: friendsPage };
+const PAGES = { play: playPage, locker: lockerPage, shop: shopPage, pass: passPage, quests: questsPage, career: careerPage, replays: replaysPage, settings: settingsPage, teams: teamsPage, friends: friendsPage };
 const NEWS = [
   { title: 'Battle royale is online', text: 'Pick Solo, Duos, Trios or Squads and press Play. Bring a party of up to four.', go: 'friends', art: ['#1B4FA8', '#35C2E8', '#FFE27A'] },
   { title: 'The island grew', text: '22 new places to find, from Snowglobe Village to Mirage Oasis. And you can now build your own duel teams.', go: null, art: ['#2B63D9', '#51B7FF', '#FFE58A'] },
@@ -70,7 +71,7 @@ export class Lobby {
     this.ui = { scene: app.scene, input: app.input, room: app.room, changed: app.changed, refresh: () => this.draw(), go, lobby: this, scroll: (el, first) => { const at = this.spots[el.dataset.scroll]; queueMicrotask(() => requestAnimationFrame(() => { if (at) { el.scrollTop = at[0]; el.scrollLeft = at[1]; } else first?.(); el.addEventListener('scroll', () => { this.spots[el.dataset.scroll] = [el.scrollTop, el.scrollLeft]; }); })); } };
   }
 
-  show(page = 'play') { this.root.hidden = false; store.set(refreshQuests(store.profile, Date.now())); this.go(page); }
+  show(page = 'play', arg) { this.root.hidden = false; store.set(refreshQuests(store.profile, Date.now())); this.go(page, arg); }
   hide() { this.root.hidden = true; this.cancel(); }
 
   get busy() { return !!this.finding || this.app.room.searching; }
@@ -108,7 +109,8 @@ export class Lobby {
     if (settings.mode === 'online') return this.go('friends');
     if (royale.modes[settings.mode] && room.open && room.queueProblem(settings.mode)) return;
     fillScreen();
-    if (QUEUED.includes(settings.mode)) { room.search({ mode: settings.mode, noBuild: settings.noBuild }); play('play', { bus: 'interface' }); this.body.querySelector('#cancel')?.focus(); return; }
+    // A double-clicked one-file game cannot rely on a room server; use the same local bot flow as the other modes.
+    if (QUEUED.includes(settings.mode) && globalThis.location?.protocol !== 'file:') { room.search({ mode: settings.mode, noBuild: settings.noBuild }); play('play', { bus: 'interface' }); this.body.querySelector('#cancel')?.focus(); return; }
     const royaleMode = !!royale.modes[settings.mode];
     if (!royaleMode) return this.app.launch(this.options());
     this.finding = { n: 1 }; this.draw(); play('play', { bus: 'interface' });

@@ -115,6 +115,20 @@ test('the harbor duel has touch controls', async ({ page }) => {
   expect(problems).toEqual([]);
 });
 
+test('touch buttons keep keyboard activation out of game keys', async ({ page }) => {
+  test.setTimeout(90_000);
+  const problems = watch(page);
+  await start(page, { kind: 'duel', ranked: false });
+  const crouch = page.locator('.tb.crouch');
+  await expect(crouch).toBeVisible();
+  await crouch.focus();
+  await page.evaluate(() => { const held = window.webnite.app.input.held; held.delete('crouch'); held.delete('jump'); });
+  await page.keyboard.down('Space');
+  await expect.poll(() => page.evaluate(() => { const held = window.webnite.app.input.held; return held.has('crouch') && !held.has('jump'); })).toBe(true);
+  await page.keyboard.up('Space');
+  expect(problems).toEqual([]);
+});
+
 test('every menu page fits a phone', async ({ page }) => {
   await lobby(page);
   for (const [width, height] of [[844, 390], [667, 375], [390, 844]]) {
