@@ -15,3 +15,18 @@ test('the one-file game starts a battle royale straight from disk', async ({ pag
   await expect(page.locator('#rhud')).toContainText('100');
   expect(problems).toEqual([]);
 });
+
+test('the one-file game starts an objective mode straight from disk', async ({ page }) => {
+  const problems = [];
+  page.on('pageerror', (e) => problems.push(e.message));
+  page.on('request', (r) => { if (r.url().startsWith('file:') && !r.url().endsWith('WEBNITE.html')) problems.push(r.url()); });
+  await page.goto(pathToFileURL('playable/WEBNITE.html').href);
+  await expect(page.locator('#play')).toBeVisible({ timeout: 60000 });
+  await page.locator('#mode').click();
+  await page.locator('[data-mode="gunGame"]').click();
+  await page.locator('#play').click();
+  await expect(page.locator('#rhud')).toBeVisible({ timeout: 60000 });
+  await expect(page.locator('#rhud .stat.left b')).toHaveText('12');
+  await expect(page.locator('#rhud .ammo small')).toContainText('Pistol');
+  expect(problems).toEqual([]);
+});

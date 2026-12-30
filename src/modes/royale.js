@@ -278,7 +278,9 @@ export class RoyaleMode {
   finish(place) {
     if (this.done) return;
     const { player, match, tally } = this, s = player.score, wins = place === 1;
-    const result = { mode: this.options.mode, ranked: !!match.mode.ranked, place, noBuild: !match.mode.build, teams: Math.ceil(match.size / match.mode.team), seconds: s.seconds || match.time, elims: s.elims, damage: s.damage, heads: s.heads, opened: s.opened, mats: s.mats, built: tally.built, healed: tally.healed, places: tally.places.size, revives: s.revives, shots: player.weapon.shots, hits: player.weapon.hits, at: Date.now() };
+    const state = player.objective ?? {}, course = match.objective?.course?.length ?? 0;
+    const completed = Number.isFinite(state.completed) ? state.completed : (state.lap ?? 0) * course + (state.next ?? 0);
+    const result = { mode: this.options.mode, ranked: !!match.mode.ranked, place, noBuild: !match.mode.build, teams: Math.ceil(match.size / match.mode.team), seconds: s.seconds || match.time, elims: s.elims, damage: s.damage, heads: s.heads, opened: s.opened, mats: s.mats, built: tally.built, healed: tally.healed, places: tally.places.size, revives: s.revives, shots: player.weapon.shots, hits: player.weapon.hits, objectiveScore: state.score ?? 0, objectiveStage: state.stage ?? 0, objectiveCaptures: state.captures ?? 0, checkpoint: match.objective?.type === 'rally' ? completed : 0, objectiveLap: state.lap ?? 0, objectiveFinished: !!state.finished, finishTime: state.finishTime ?? 0, at: Date.now() };
     const before = store.profile, out = finishMatch(before, result), saved = this.replay?.finish(result);
     store.set(out.profile);
     this.done = { ...out, before, result, replay: saved?.ok ? this.replay.id : null, replayError: !!saved && !saved.ok, tier: tierOf(this.skill), by: player.out ? player.eliminatedBy : null };

@@ -86,7 +86,7 @@ export class Vehicles {
   #blocked(v, q) { return !!this.match.sim.world.castShape({ x: v.x, y: v.y + 1.3, z: v.z }, FLAT, { x: q.x - v.x, y: 0, z: q.z - v.z }, (this.ball ??= new RAPIER.Ball(0.35)), 0, 1, true, FIXED); }
 
   hurt(v, amount, by) {
-    if (v.broken) return;
+    if (v.broken || this.match.mode.vehiclesInvincible) return;
     const { asks, me } = this.match;
     if (asks) { if (by !== me && v.riders[0] !== me) return; asks('thing', ['v', this.all.indexOf(v), amount, by === me ? 1 : 0]); v.hp = Math.max(1, v.hp - amount); this.match.events.emit('thingHurt', { thing: v, by }); return; }
     v.hp -= amount; v.lastBy = by ?? v.lastBy;

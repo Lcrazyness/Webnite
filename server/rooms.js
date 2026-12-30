@@ -3,6 +3,7 @@
 import { randomBytes, randomInt } from 'node:crypto';
 import { WebSocketServer } from 'ws';
 import online from '../config/online.json' with { type: 'json' };
+import royale from '../config/royale.json' with { type: 'json' };
 
 export const PATH = '/online';
 /** No letters or digits that look alike. */
@@ -12,6 +13,8 @@ export const LETTERS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789', LENGTH = 5;
 export const SEATS = 4, TEAM = 2, PROTOCOL = 4;
 /** Players in one squad of each battle royale mode. */
 const SQUAD = { solo: 1, duos: 2, trios: 3, squads: 4 };
+const modeSize = (mode) => royale.modes[mode]?.objective ? 1 : SQUAD[mode] ?? 0;
+const modePlayers = (mode) => royale.modes[mode]?.objective ? royale.modes[mode].players ?? 16 : Infinity;
 
 const LIMITS = {
   rooms: 200, sockets: 600, perAddress: 80, // A whole school can share one address.
@@ -71,16 +74,16 @@ export function attachRooms(server, limits = {}) {
     if (line.rooms.size) news(line); else { clearTimeout(line.timer); lines.delete(line.key); }
   }
   function enlist(room, m) {
-    const size = Object.hasOwn(SQUAD, m.mode) ? SQUAD[m.mode] : 0, party = here(room);
+    const size = modeSize(m.mode), party = here(room), limit = Math.min(most.people, modePlayers(m.mode));
     if (!size || (size > 1 && party.length > size) || party.some((s) => !s.ws || s.match) || room.pair) return;
     unline(room);
     const key = `${room.version} ${m.mode} ${m.noBuild ? 1 : 0}`;
-    if (lines.has(key) && crowd(lines.get(key)).length + party.length > most.people) go(lines.get(key));
+    if (lines.has(key) && crowd(lines.get(key)).length + party.length > limit) go(lines.get(key));
     let line = lines.get(key);
-    if (!line) { line = { key, mode: m.mode, noBuild: !!m.noBuild, size, rooms: new Set(), until: Date.now() + most.gatherMs }; line.timer = setTimeout(() => go(line), most.gatherMs); lines.set(key, line); }
+    if (!line) { line = { key, mode: m.mode, noBuild: !!m.noBuild, size, limit, rooms: new Set(), until: Date.now() + most.gatherMs }; line.timer = setTimeout(() => go(line), most.gatherMs); lines.set(key, line); }
     line.rooms.add(room); room.line = line;
     news(line);
-    if (crowd(line).length >= most.people) go(line);
+    if (crowd(line).length >= line.limit) go(line);
   }
   /** Everyone in the queue plays together. Parties stay on one team, and smaller ones are put together. */
   function go(line) {

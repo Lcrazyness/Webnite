@@ -15,19 +15,22 @@ import { addIsland, createIsland, PIER, SIZE } from '../world/island/island.js';
 import { Cover } from '../world/island/cover.js';
 import { Vehicles } from './vehicles.js';
 import { Pace } from './pace.js';
+import { createObjective } from './objectives.js';
 
 const { tool } = guns;
+const number = (value, fallback = 0) => Number.isFinite(value) ? value : fallback;
 
 export class Match {
   /** @param {{mode?: string, seed?: number, players?: number}} options */
-  constructor({ mode = 'solo', seed = 1, players = royale.players, noBuild = false, hold = false } = {}) {
+  constructor({ mode = 'solo', seed = 1, players, noBuild = false, hold = false } = {}) {
     /** The clock stands still until everyone has loaded. */
     this.hold = hold;
     /** Online, on a guest's computer: tells the host what this player wants to do to the world. Only the host changes it. @type {null | ((kind: string, d: any) => void)} */
     this.asks = null;
     /** The player this computer moves, online. */
     this.me = null;
-    this.mode = noBuild ? { ...royale.modes[mode], build: false } : royale.modes[mode]; this.modeId = mode; this.seed = seed;
+    this.mode = { ...royale.modes[mode], ...(noBuild ? { build: false } : {}) }; this.modeId = mode; this.seed = seed;
+    if (!this.mode) throw new Error(`Unknown mode: ${mode}`);
     this.random = createRandom(seed);
     this.island = createIsland();
     this.sim = new Simulation(this.island, seed);
@@ -40,15 +43,19 @@ export class Match {
     this.ground = new Ground(this.events);
     const { terrain } = this.island;
     this.storm = new Storm(this.events, this.random, (x, z) => terrain.at(x, z) > 2 && terrain.slope(x, z) < 0.6);
-    this.size = players;
+    this.size = Math.max(1, Math.min(players ?? this.mode.players ?? royale.players, 100));
     /** @type {object[]} */
     this.players = []; this.living = []; this.ours = (p) => !this.asks || p === this.me;
+    this.respawns = [];
+    this.objective = createObjective(this);
+    this.objectiveMarkers = [];
+    this.finishers = [];
     this.rockets = [];
     this.supplies = [];
     this.supplyAt = royale.loot.supplySeconds.slice();
     /** @type {'wait' | 'fly' | 'play' | 'over'} */
     this.phase = 'wait';
-    this.clock = royale.waitSeconds; this.time = 0;
+    this.clock = this.mode.groundStart ? 1 : royale.waitSeconds; this.time = 0;
     this.pace = new Pace(this);
     this.#stock();
     this.vehicles = new Vehicles(this);
@@ -60,6 +67,7 @@ export class Match {
 
   #stock() {
     this.chests = [];
+    if (this.mode.lockedInventory) return;
     this.island.spots.forEach((s, i) => {
       if (s.kind === 'floor') { if (this.random() < 0.86) { let n = 0; for (const item of roll('floor', this.random)) this.ground.drop(item, s.x + n++ * 0.6, s.y, s.z); } } else if (s.kind === 'ammo' || this.random() < 0.8) this.chests.push({ id: i, kind: s.kind, x: s.x, y: s.y, z: s.z, yaw: s.yaw, open: false });
     });
@@ -67,7 +75,9 @@ export class Match {
 
   /** @param {(player: object) => object} think Gives one command per step. */
   join(id, name, think) {
-    const n = this.players.length, spawn = { position: [PIER.x + ((n % 11) - 5) * 3.4, PIER.y, PIER.z + (Math.floor(n / 11) - 4) * 2.7], yaw: this.random() * 6 };
+    const n = this.players.length;
+    const spot = this.mode.groundStart && this.objective?.spawnFor ? this.objective.spawnFor(n) : null;
+    const spawn = spot ? { position: [spot.x, spot.y, spot.z], yaw: spot.yaw ?? this.random() * 6 } : { position: [PIER.x + ((n % 11) - 5) * 3.4, PIER.y, PIER.z + (Math.floor(n / 11) - 4) * 2.7], yaw: this.random() * 6 };
     const p = this.sim.add(id, spawn, think);
     p.others = (handle) => this.sim.find(handle) ?? this.owners.get(handle);
     p.health = new Health({ armorMost: royale.shield, armorStart: 0 });
@@ -77,15 +87,65 @@ export class Match {
     p.name = name;
     p.team = Math.floor(n / this.mode.team);
     p.canGrapple = false;
-    p.safe = true;
+    p.safe = this.mode.objective ? this.mode.safe === true : true;
+    p.team = this.mode.objective ? n : Math.floor(n / this.mode.team);
     p.canBeKnocked = () => this.mode.team > 1 && this.living.some((o) => o !== p && o.team === p.team && !o.knocked);
-    Object.assign(p, { score: { elims: 0, damage: 0, revives: 0, opened: 0, mats: 0, place: 0, seconds: 0, heads: 0 }, buildWait: 0, swing: 0, using: null, aboard: false, holdE: null, out: false });
+    Object.assign(p, {
+      score: { elims: 0, damage: 0, revives: 0, opened: 0, mats: 0, place: 0, seconds: 0, heads: 0 },
+      buildWait: 0, swing: 0, using: null, aboard: false, holdE: null, out: false,
+      objective: { stage: 0, score: 0, captures: 0, next: 0, lap: 0, completed: 0, finished: false, finishTime: 0, respawnAt: 0, vehicleIndex: n },
+    });
+    if (this.mode.objective === 'gunGame') this.giveModeGun(p, 0);
+    if (this.mode.objective === 'beacon') this.giveModeGun(p, null, this.mode.startingGun);
     this.players.push(p); this.living.push(p);
+    if (this.mode.autoVehicles && this.objective?.type === 'rally') {
+      const cars = this.vehicles.all.filter((v) => !v.rules.water), vehicle = cars[n % cars.length];
+      if (vehicle && !vehicle.riders.length && this.vehicles.enter(p, vehicle)) p.objective.vehicleIndex = this.vehicles.all.indexOf(vehicle);
+    }
     return p;
   }
 
   get teamsLeft() { return new Set(this.living.map((p) => p.team)).size; }
   mates(p) { return this.players.filter((o) => o !== p && o.team === p.team); }
+
+  /** Give an objective-mode gun without filling the rest of the inventory. */
+  giveModeGun(player, stage = 0, type = null) {
+    if (!this.mode.objective) return;
+    const sequence = this.objective.sequence ?? [], chosen = type ?? sequence[Math.min(stage, sequence.length - 1)] ?? 'pistol';
+    const spec = guns.types[chosen];
+    if (!spec) return;
+    const item = { kind: 'gun', type: chosen, rarity: 1, ammo: spec.magazine };
+    player.weapon.equip(item);
+    player.weapon.reserve = null;
+    player.inventory.slots[0] = item;
+    player.inventory.active = 1;
+    player.objective.stage = stage ?? 0;
+  }
+
+  /** Restart an objective player without changing the round or awarding another elimination. */
+  respawn(player) {
+    if (!this.mode.respawn || !player.out || this.phase === 'over') return;
+    const n = this.players.indexOf(player), spot = this.objective?.spawnFor ? this.objective.spawnFor(n, player) : { x: PIER.x + (n % 11) * 3, y: PIER.y, z: PIER.z + (Math.floor(n / 11) - 4) * 2.7, yaw: this.random() * 6 };
+    if (!spot) return;
+    player.out = false; player.knocked = false; player.gone = 0; player.climb = null;
+    player.health.reset(); player.inventory.spill(); player.body.collider.setEnabled(true);
+    player.teleport([spot.x, spot.y + 0.3, spot.z], spot.yaw ?? 0);
+    player.state = 'ground'; player.lookYaw = spot.yaw ?? 0; player.pitch = 0; player.aiming = player.sprinting = false;
+    player.lastHitBy = player.knockedBy = null; player.objective.respawnAt = 0;
+    if (!this.living.includes(player)) this.living.push(player);
+    if (this.mode.objective === 'gunGame') this.giveModeGun(player, player.objective.stage);
+    else this.giveModeGun(player, null, this.mode.startingGun);
+    this.events.emit('respawned', { player });
+  }
+
+  finishObjective(winners, reason = 'objective') {
+    if (this.phase === 'over') return;
+    const team = winners[0]?.team ?? -1, ranked = this.objective?.ranked() ?? [...this.players];
+    const ordered = [...winners, ...ranked.filter((p) => !winners.includes(p))];
+    ordered.forEach((p, i) => { p.score.place = i + 1; if (!p.out) p.score.seconds = this.time; });
+    this.phase = 'over';
+    this.events.emit('matchOver', { team, winners, reason });
+  }
 
   #listen() {
     const { events } = this;
@@ -107,8 +167,14 @@ export class Match {
     events.on('playerFell', (e) => this.#eliminate(e));
   }
 
-  #eliminate({ player, from, how, distance, head }) {
+  #eliminate(event) {
+    const { player, from, how, distance, head } = event;
     if (player.out) return;
+    if (this.mode.objective) {
+      const by = (from && from !== player ? from : null) ?? player.knockedBy ?? (player.lastHitBy && this.time - player.lastHitAt < 15 ? player.lastHitBy : null);
+      this.#objectiveOut(player, by, { how, distance, head });
+      return;
+    }
     player.out = true;
     if (player.vehicle) this.vehicles.leave(player);
     const recent = player.lastHitBy && this.time - player.lastHitAt < 15 ? player.lastHitBy : null, by = (from && from !== player ? from : null) ?? player.knockedBy ?? recent;
@@ -128,9 +194,30 @@ export class Match {
     if (this.phase !== 'over' && this.phase !== 'wait' && this.teamsLeft <= 1) this.#finish();
   }
 
-  /** A guest hears from the host that someone is out. */
-  strikeOut(player, by, { how, distance, head }) {
+  /** Objective eliminations end in a respawn, not a dropped inventory or a lost round. */
+  #objectiveOut(player, by, { how = 'fell', distance = 0, head = false, respawnAt: toldAt } = {}, rules = true) {
     if (player.out) return;
+    player.out = true; player.health.now = 0; player.knocked = false; player.state = 'down'; player.climb = null;
+    player.aiming = player.sprinting = false; player.gone = 0;
+    player.body.collider.setEnabled(false);
+    if (player.vehicle) this.vehicles.leave(player);
+    if (rules && by && by !== player) by.score.elims++;
+    const at = this.living.indexOf(player); if (at >= 0) this.living.splice(at, 1);
+    player.score.seconds = this.time;
+    player.weapon.equip(null);
+    const respawnAt = Number.isFinite(toldAt) ? toldAt : this.time + number(this.mode.respawnSeconds, 3);
+    player.objective.respawnAt = respawnAt;
+    this.events.emit('eliminated', { player, by, how, distance, head, left: this.living.length, objective: true, respawnAt });
+    if (rules) this.objective?.eliminated(player, by);
+  }
+
+  /** A guest hears from the host that someone is out. */
+  strikeOut(player, by, { how, distance, head, objective = false, respawnAt }) {
+    if (this.mode.objective || objective) {
+      if (objective && Number.isFinite(respawnAt)) player.objective.respawnAt = respawnAt;
+      this.#objectiveOut(player, by, { how, distance, head, respawnAt }, false);
+      return;
+    }
     player.out = true; player.health.now = 0; player.knocked = false; player.state = 'down'; player.climb = null; player.aiming = player.sprinting = false; player.gone = 0;
     player.body.collider.setEnabled(false);
     if (by && by !== player) by.score.elims++;
@@ -171,7 +258,7 @@ export class Match {
   #refresh(p) { const held = p.inventory.held, gun = held?.kind === 'gun' ? held : null; if (p.weapon.item !== gun) p.weapon.equip(gun); }
 
   take(p, drop) {
-    if (!this.canAct(p) || !this.ground.all.has(drop.id)) return false;
+    if (this.mode.lockedInventory || !this.canAct(p) || !this.ground.all.has(drop.id)) return false;
     if (this.asks) { if (drop.asked > this.time || !['gun', 'heal'].includes(drop.item.kind) && !p.inventory.fits(drop.item)) return false; drop.asked = this.time + 1; this.asks('take', drop.id); return true; }
     const { taken, left, slot } = p.inventory.add(drop.item);
     if (!taken) return false;
@@ -184,16 +271,17 @@ export class Match {
 
   /** The host gave a guest something from the floor. */
   receive(p, item) {
+    if (this.mode.lockedInventory) return;
     const { taken, left, slot } = p.inventory.add(item);
     if (!taken || left) this.asks('put', { item: left ?? item, out: 0.3, cool: 1 });
     if (taken) { this.#refresh(p); this.events.emit('pickedUp', { player: p, item, slot }); }
   }
 
   /** Put something down in front of a player. */
-  put(p, item, out, cool) { if (this.asks) this.asks('put', { item, out, cool }); else this.#scatter(item, p.position, p.lookYaw, out).cool = this.time + cool; }
+  put(p, item, out, cool) { if (this.mode.lockedInventory) return; if (this.asks) this.asks('put', { item, out, cool }); else this.#scatter(item, p.position, p.lookYaw, out).cool = this.time + cool; }
 
   dropSlot(p, i) {
-    if (!this.canAct(p) || !p.inventory.slots[i]) return;
+    if (this.mode.lockedInventory || !this.canAct(p) || !p.inventory.slots[i]) return;
     const item = p.inventory.remove(i);
     this.stopUsing(p); this.#refresh(p);
     this.put(p, item, 1.6, 1.2);
@@ -201,16 +289,17 @@ export class Match {
 
   /** Drop part of a stack of ammo or materials. */
   dropStack(p, kind, type, count) {
+    if (this.mode.lockedInventory) return;
     const store = kind === 'ammo' ? p.inventory.ammo : p.inventory.mats, n = Math.min(count, store[type]);
     if (!this.canAct(p) || n <= 0) return;
     store[type] -= n;
     this.put(p, { kind, type, count: n }, 1.8, 2);
   }
 
-  swapSlots(p, a, b) { p.inventory.swap(a, b); this.stopUsing(p); this.#refresh(p); }
+  swapSlots(p, a, b) { if (this.mode.lockedInventory) return; p.inventory.swap(a, b); this.stopUsing(p); this.#refresh(p); }
 
   openChest(p, c) {
-    if (!this.canAct(p) || c.open) return;
+    if (this.mode.lockedInventory || !this.canAct(p) || c.open) return;
     if (this.asks) { this.asks('open', c.id); return; }
     c.open = true;
     p.score.opened++;
@@ -247,12 +336,14 @@ export class Match {
       const s = (d > 0.3 ? (dx * fx + dz * fz) / d : 1) * 1.2 - d * 0.5 + (kind === 'item' ? 0 : kind === 'vehicle' ? -0.5 : 0.7);
       if (s > score) { score = s; best = { kind, target, seconds }; }
     };
-    for (const o of this.living) if (o !== p && o.team === p.team && o.knocked) offer('revive', { x: o.position.x, y: o.position.y, z: o.position.z, player: o }, royale.knock.reviveSeconds, 2.2);
-    for (const c of this.chests) if (!c.open && Math.abs(c.x - at.x) < 3 && Math.abs(c.z - at.z) < 3) offer('chest', c, c.kind === 'supply' ? 2 : 0.45, 2.4);
-    for (const c of this.cards) if (c.team === p.team) offer('card', c, 1.2, 2.4);
-    if (p.cards?.length) for (const t of this.towers) if (!(t.cool > this.time)) offer('tower', t, royale.reboot.holdSeconds, 3.4);
+    if (!this.mode.lockedInventory) {
+      for (const o of this.living) if (o !== p && o.team === p.team && o.knocked) offer('revive', { x: o.position.x, y: o.position.y, z: o.position.z, player: o }, royale.knock.reviveSeconds, 2.2);
+      for (const c of this.chests) if (!c.open && Math.abs(c.x - at.x) < 3 && Math.abs(c.z - at.z) < 3) offer('chest', c, c.kind === 'supply' ? 2 : 0.45, 2.4);
+      for (const c of this.cards) if (c.team === p.team) offer('card', c, 1.2, 2.4);
+      if (p.cards?.length) for (const t of this.towers) if (!(t.cool > this.time)) offer('tower', t, royale.reboot.holdSeconds, 3.4);
+      for (const d of this.ground.near(at.x, at.z, 2.3)) offer('item', d, 0, 2.3);
+    }
     if (!p.brain) for (const v of this.vehicles.all) if (!v.broken && Math.abs(v.speed) < 4 && v.riders.length < v.rules.seats.length) offer('vehicle', v, 0, v.rules.half[2] + 1.3);
-    for (const d of this.ground.near(at.x, at.z, 2.3)) offer('item', d, 0, 2.3);
     return best;
   }
 
@@ -389,6 +480,12 @@ export class Match {
   shipAt(t) { const s = this.ship, d = t * royale.drop.speed - s.length / 2; return { x: s.x + s.dx * d, y: royale.drop.height, z: s.z + s.dz * d, yaw: Math.atan2(s.dx, s.dz) }; }
 
   #depart(ship = null) {
+    if (this.mode.groundStart) {
+      this.phase = 'play'; this.time = 0;
+      for (const p of this.living) { p.aboard = false; p.safe = this.mode.objective ? this.mode.safe === true : false; p.refresh(); p.body.collider.setEnabled(true); }
+      this.events.emit('modeStarted', { mode: this.modeId });
+      return;
+    }
     const a = this.random() * Math.PI * 2, side = (this.random() - 0.5) * 600, length = SIZE + 40;
     this.ship = ship ?? { dx: Math.sin(a), dz: Math.cos(a), x: Math.cos(a) * side, z: -Math.sin(a) * side, length, time: 0, seconds: length / royale.drop.speed };
     this.phase = 'fly'; this.time = 0;
@@ -443,18 +540,22 @@ export class Match {
     if (!this.hold) this.clock = Math.max(0, this.clock - dt);
     if (this.phase === 'wait' && this.clock <= 0 && !this.asks) this.#depart();
     if (this.phase !== 'wait') this.time += dt;
+    if (!this.asks && this.phase !== 'over' && this.mode.objective) {
+      this.objective?.step(dt);
+      for (const p of this.players) if (p.out && p.objective?.respawnAt > 0 && p.objective.respawnAt <= this.time) this.respawn(p);
+    }
     if (this.ship && !this.ship.gone) this.#fly(dt);
-    this.storm.step(dt);
+    if (!this.mode.objective) this.storm.step(dt);
     this.pace.step(dt);
     this.sim.world.step();
     this.sim.ticks++;
     if (this.cards.length) this.cards = this.cards.filter((c) => c.until > this.time && this.living.some((p) => p.team === c.team));
     this.#rockets(dt);
     this.building.step(dt);
-    if (!this.asks) { if (this.sim.ticks % 15 === 0) this.ground.expire(this.time); this.#supply(); }
-    if (!this.gifted && this.phase !== 'wait' && this.time >= royale.potionSeconds) this.#gift();
+    if (!this.asks) { if (this.sim.ticks % 15 === 0) this.ground.expire(this.time); if (!this.mode.objective) this.#supply(); }
+    if (!this.mode.objective && !this.gifted && this.phase !== 'wait' && this.time >= royale.potionSeconds) this.#gift();
     for (const c of this.supplies) if (c.falling) { c.y -= 7 * dt; if (c.y <= c.floor) { c.y = c.floor; c.falling = false; c.open = false; this.events.emit('supplyLanded', { crate: c }); } }
-    if (this.sim.ticks % 30 === 0 && this.phase !== 'wait') for (const p of [...this.living]) if (!p.aboard && this.storm.beyond(p.position) > 0) { p.inStorm = true; if (!this.asks) p.hurt(this.storm.damage * 0.5, { pierce: true, how: 'storm' }); } else p.inStorm = false;
+    if (!this.mode.objective && this.sim.ticks % 30 === 0 && this.phase !== 'wait') for (const p of [...this.living]) if (!p.aboard && this.storm.beyond(p.position) > 0) { p.inStorm = true; if (!this.asks) p.hurt(this.storm.damage * 0.5, { pierce: true, how: 'storm' }); } else p.inStorm = false;
   }
 
   /** Everything about one player that is not movement. */
@@ -466,7 +567,7 @@ export class Match {
     this.#use(p, cmd, dt);
     p.fireHeld = cmd.fire;
     // Walking over ammo and materials picks them up.
-    if ((this.sim.ticks + p.team) % 10 === 0 && this.canAct(p)) for (const d of [...this.ground.near(p.position.x, p.position.z, 1.6)]) {
+    if (!this.mode.lockedInventory && (this.sim.ticks + p.team) % 10 === 0 && this.canAct(p)) for (const d of [...this.ground.near(p.position.x, p.position.z, 1.6)]) {
       const auto = d.item.kind === 'ammo' || d.item.kind === 'mat' || (d.item.kind === 'heal' && p.inventory.slots.some((s) => s?.kind === 'heal' && s.type === d.item.type && s.count < items.heals[s.type].stack));
       if (auto && Math.abs(d.y - p.position.y) < 1.6 && !(d.cool > this.time) && p.inventory.fits(d.item)) this.take(p, d);
     }

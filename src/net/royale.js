@@ -81,13 +81,16 @@ export class OnlineRoyale {
     events.on('supplyComing', ({ crate }) => all('s', crate));
     events.on('supplyLanded', ({ crate }) => all('l', crate.id));
     events.on('shipLeft', (ship) => all('ship', ship));
+    events.on('modeStarted', () => all('mode', match.modeId));
+    events.on('respawned', ({ player }) => all('respawn', i(player)));
+    events.on('objectiveChanged', () => all('objective', match.objective.snapshot()));
     events.on('jumped', ({ player }) => all('j', i(player), [short(player.position.x), short(player.position.y), short(player.position.z)]));
     events.on('playerHurt', ({ player, from, head, taken, broke, how }) => { if (how !== 'bled out') for (const p of new Set([player, from])) if (p?.remote !== undefined) this.#write(p.remote, ['hurt', i(player), i(from), Math.round(taken * 10) / 10, head ? 1 : 0, broke ? 1 : 0, how, player.health.now, player.health.armor]); });
     events.on('playerKnocked', ({ player, from, head, how }) => all('k', i(player), i(from), head ? 1 : 0, how));
     events.on('playerRevived', ({ player }) => all('up', i(player)));
-    events.on('eliminated', ({ player, by, how, distance, head }) => all('out', i(player), i(by), how, Math.round(distance ?? 0), head ? 1 : 0));
+    events.on('eliminated', ({ player, by, how, distance, head, objective = false, respawnAt }) => all('out', i(player), i(by), how, Math.round(distance ?? 0), head ? 1 : 0, objective ? 1 : 0, respawnAt ?? 0));
     events.on('teamOut', ({ team, place }) => all('team', team, place));
-    events.on('matchOver', ({ team }) => { all('over', team); this.#post(); this.ended = true; });
+    events.on('matchOver', ({ team, winners, reason }) => { all('over', team, winners?.map((p) => i(p)) ?? null, reason ?? '', match.players.map((p) => p.score.place), match.objective?.snapshot() ?? null); this.#post(); this.ended = true; });
     events.on('cardDropped', ({ card }) => all('card', i(card.player), short(card.x), short(card.y), short(card.z), card.until));
     events.on('cardTaken', ({ player, of }) => all('took', i(player), i(of)));
     events.on('relaunched', ({ player, by, tower, at, yaw }) => all('back', i(player), i(by), tower.id, at.map(short), short(yaw)));
@@ -139,6 +142,7 @@ export class OnlineRoyale {
     if (k === 'want' && p) return this.#want(seat, d);
     if (!p || p.remote === undefined || p.out) return;
     const near = (o, r) => Math.hypot(o.x - p.position.x, o.z - p.position.z) < r, budget = this.budgets.get(seat);
+    if (match.mode.lockedInventory && ['take', 'put', 'open', 'bag', 'heal'].includes(k)) return;
     if (k === 'take') { const drop = match.ground.all.get(d); if (!drop || !match.canAct(p) || !near(drop, 5)) return; match.ground.take(drop); this.#write(seat, ['got', drop.item]); }
     else if (k === 'put') { const item = cleanItem(d?.item); if (item && !p.aboard) match.put(p, item, clamp(num(d.out), 0, 2.5), clamp(num(d.cool), 0, 3)); }
     else if (k === 'open') { const c = match.chests.find((x) => x.id === d); if (c && near(c, 6)) match.openChest(p, c); }
@@ -330,6 +334,9 @@ export class OnlineRoyale {
     else if (k === 's') { const crate = { ...a, kind: 'supply', open: true, falling: true }; match.supplies.push(crate); match.chests.push(crate); events.emit('supplyComing', { crate }); }
     else if (k === 'l') { const crate = match.supplies.find((x) => x.id === a); if (crate?.falling) { crate.y = crate.floor; crate.falling = false; crate.open = false; } }
     else if (k === 'ship') match.depart(a);
+    else if (k === 'mode') { if (match.phase === 'wait') match.depart(); }
+    else if (k === 'respawn') { const o = p(); if (o?.out) match.respawn(o); }
+    else if (k === 'objective') match.objective?.apply(a);
     else if (k === 'j') { const o = p(); if (o && o !== me && o.aboard) { o.aboard = false; o.body.collider.setEnabled(true); o.skydive(b, o.yaw, 0, 0); o.track?.clear(); events.emit('jumped', { player: o }); } }
     else if (k === 'hurt') {
       const o = p(), from = this.#p(b) ?? null;
@@ -339,9 +346,15 @@ export class OnlineRoyale {
     }
     else if (k === 'k') { const o = p(); if (!o || o.out) return; Object.assign(o, { knocked: true, state: 'down', climb: null, aiming: false, sprinting: false }); o.health.now = royale.knock.health; o.body.resize(o.position, 0.9); o.grapple.drop(); events.emit('playerKnocked', { player: o, from: this.#p(b) ?? null, head: !!c, how: d }); }
     else if (k === 'up') p()?.revive();
-    else if (k === 'out') { const o = p(); if (o) match.strikeOut(o, this.#p(b) ?? null, { how: c, distance: d, head: !!e }); }
+    else if (k === 'out') { const o = p(); if (o) match.strikeOut(o, this.#p(b) ?? null, { how: c, distance: d, head: !!e, objective: !!f, respawnAt: g }); }
     else if (k === 'team') { match.placeTeam(a, b); events.emit('teamOut', { team: a, place: b }); }
-    else if (k === 'over') { match.phase = 'over'; match.placeTeam(a, 1); this.ended = true; events.emit('matchOver', { team: a, winners: match.players.filter((o) => o.team === a) }); if (this.room.match === this) this.room.match = null; }
+    else if (k === 'over') {
+      if (m[5]) match.objective?.apply(m[5]);
+      match.phase = 'over';
+      const winners = Array.isArray(b) ? b.map((i) => this.#p(i)).filter(Boolean) : match.players.filter((o) => o.team === a);
+      match.players.forEach((o, i) => { o.score.place = Number.isFinite(d?.[i]) ? d[i] : winners.includes(o) ? 1 : Math.max(2, o.score.place || 2); });
+      this.ended = true; events.emit('matchOver', { team: a, winners, reason: c }); if (this.room.match === this) this.room.match = null;
+    }
     else if (k === 'card') { const o = p(); if (o) match.cards.push({ player: o, team: o.team, x: b, y: c, z: d, until: e }); }
     else if (k === 'took') { const o = p(), of = this.#p(b); match.cards = match.cards.filter((x) => x.player !== of); if (o && of) { (o.cards ??= []).push(of); events.emit('cardTaken', { player: o, of }); } }
     else if (k === 'back') { const o = p(), by = this.#p(b), tower = match.towers.find((t) => t.id === c); if (!o || !by || !tower) return; match.comeBack(o, by, tower, d, e); o.track?.clear(); by.cards = []; tower.cool = match.time + royale.reboot.coolSeconds; }
@@ -360,8 +373,9 @@ export class OnlineRoyale {
     const { match } = this, s = match.storm;
     match.hold = false;
     if (phase === 'wait') { if (match.phase === 'wait') match.clock = clock; return; }
-    if (match.phase === 'wait') return;
+    if (match.phase === 'wait') { if (match.mode.groundStart) match.depart(); else return; }
     if (Math.abs(match.time - time) > 0.25) { const by = time - match.time; match.time = time; if (match.ship) match.ship.time += by; }
+    if (match.mode.objective) return;
     const [n, state] = [storm >> 1, storm & 1 ? 'shrink' : 'wait'];
     if (s.phase === n && s.state === state) { if (Math.abs(s.clock - left) > 0.25) s.clock = left; return; }
     if (s.clock < 1.5 || left < 1.5) return; // One of the two is about to change by itself.
@@ -387,6 +401,7 @@ export class OnlineRoyale {
     if (this.judging) {
       if (match.hold) this.#gather();
       if (this.ticks % 60 === 0 && !match.hold) this.all('c', match.phase, short(match.clock), short(match.time), match.storm.phase * 2 + (match.storm.state === 'shrink' ? 1 : 0), short(match.storm.clock));
+      if (match.objective && this.ticks % 6 === 0) this.all('objective', match.objective.snapshot());
       if (this.ticks % 3 === 0) this.#post();
       if (this.ticks % 20 === 0) match.pace.others = [...this.seats].map(([seat, p]) => (p.out ? this.watched.get(seat) : p)).filter((p) => p && !p.out);
       if (this.ticks % SEND === 0) { const n = this.ticks / SEND; for (const [seat, p] of this.seats) if (this.ready.has(seat)) this.#tell(seat, p, n); for (const v of match.vehicles.all) if (v.told > 0) v.told--; for (const p of this.seats.values()) if (!p.out && p.landedAt === undefined && p.state === 'ground' && !p.aboard && match.phase !== 'wait') p.landedAt = match.time; this.watched.forEach((p, seat) => { if (p.out) this.watched.delete(seat); }); }

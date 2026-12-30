@@ -23,7 +23,7 @@ import { Water } from './render/water.js';
 import { MatchChat } from './ui/chat.js';
 import { ask, curtain, liftCurtain, toast } from './ui/dialog.js';
 import { $, h } from './ui/dom.js';
-import { Lobby, MODES } from './ui/lobby.js';
+import { Lobby, MODES, placesOf } from './ui/lobby.js';
 import { padMenu } from './ui/navigate.js';
 import { settingsSheet } from './ui/pages/settings.js';
 import { hideResult } from './ui/result.js';
@@ -96,7 +96,8 @@ class App {
     music(false);
     const island = options.kind === 'royale' || options.plan?.kind === 'royale';
     const name = options.kind === 'royale' ? MODES[options.mode].name : options.kind === 'online' && island ? MODES[options.plan.mode].name : options.kind === 'online' ? (options.plan.fighters.length > 2 ? 'Team duel' : 'Online duel') : options.kind === 'explore' ? 'Free practice' : options.custom ? 'Custom duel' : options.ranked ? 'Ranked duel' : 'Duel';
-    const bar = curtain(name, island ? `${options.plan ? `${options.plan.fighters.length} real players and ` : ''}${100 - (options.plan?.fighters.length ?? 1)} bots on the island` : 'Loading the harbor', itemOf(store.profile.equipped.loading).colors);
+    const mode = options.kind === 'royale' ? options.mode : options.plan?.mode, places = placesOf(mode);
+    const bar = curtain(name, island ? `${options.plan ? `${options.plan.fighters.length} real players and ` : ''}${places - (options.plan?.fighters.length ?? 1)} bots on the island` : 'Loading the harbor', itemOf(store.profile.equipped.loading).colors);
     bar(0.3); await breathe(); await breathe();
     if (island) this.#enter(this.royale, options); else { this.harbor ??= new HarborMode(this); this.#enter(this.harbor, options); }
     bar(0.8); await breathe();

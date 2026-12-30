@@ -15,6 +15,7 @@ async function fingers(page) {
     async move(id, x, y) { down[id] = { x, y, id }; await send('touchMove'); },
     async up(id) { delete down[id]; await send('touchEnd'); },
     async tap(what) { await expect(page.locator(what)).toBeVisible(); await hand.down(9, ...(await middle(page, what))); await page.waitForTimeout(120); await hand.up(9); await page.waitForTimeout(150); },
+    async hold(what, ms = 700) { await expect(page.locator(what)).toBeVisible(); await hand.down(9, ...(await middle(page, what))); await page.waitForTimeout(ms); await hand.up(9); await page.waitForTimeout(150); },
   };
   return hand;
 }
@@ -74,7 +75,7 @@ test('a battle royale played with fingers', async ({ page }) => {
   // A tap on the prompt opens a chest.
   await page.evaluate(() => { const { match, player, mode } = window.webnite, c = match.chests.find((x) => !x.open && x.kind === 'chest'); window.chest = c; mode.follow.yaw = c.yaw + Math.PI; player.teleport([c.x + Math.sin(c.yaw) * 1.2, c.y + 0.3, c.z + Math.cos(c.yaw) * 1.2], c.yaw + Math.PI); });
   await page.waitForTimeout(1500);
-  await hand.tap('.prompt');
+  await hand.hold('.prompt');
   await expect.poll(() => page.evaluate(() => window.chest.open)).toBe(true);
 
   // Drive off and get out.
@@ -105,6 +106,18 @@ test('a battle royale played with fingers', async ({ page }) => {
   await page.locator('#summary').getByRole('button', { name: 'Spectate' }).tap();
   await expect(page.locator('.watch')).toBeVisible();
   await page.screenshot({ path: '/tmp/w_watch.png' });
+  expect(problems).toEqual([]);
+});
+
+test('objective modes keep touch controls', async ({ page }) => {
+  const problems = watch(page), hand = await start(page, { kind: 'royale', mode: 'rally', seed: 3 });
+  await expect(page.locator('#touch')).toBeVisible();
+  await expect.poll(() => me(page, 'm.phase')).toBe('play');
+  expect(await me(page, '!!p.vehicle')).toBe(true);
+  await hand.tap('.tb.pause');
+  await expect(page.locator('#pause')).toBeVisible();
+  await page.locator('#pause').getByRole('button', { name: 'Resume' }).tap();
+  await expect(page.locator('#pause')).toBeHidden();
   expect(problems).toEqual([]);
 });
 

@@ -88,7 +88,7 @@ export class RoyaleHud {
   place(name) { this.announce(name, 'Found a new place', 'place'); }
   feed({ by, player, how, word, mine }) {
     const who = (p) => h(`b${p === this.mode.player ? '.you' : ''}${p === player ? '.victim' : ''}`, p.name), row = h(`p${mine ? '.mine' : ''}`);
-    if (by && by !== player) row.append(who(by), ` ${word} `, who(player), how && howText(how) ? ` ${howText(how)}` : ''); else row.append(who(player), word === 'knocked' ? ' was knocked' : ` was eliminated ${howText(how)}`);
+    if (by && by !== player) row.append(who(by), ` ${word} `, who(player), how && howText(how) ? ` ${howText(how)}` : ''); else row.append(who(player), word === 'knocked' ? ' was knocked' : word === 'respawn' ? ' is respawning' : ` was eliminated ${howText(how)}`);
     this.e.feed.append(row);
     while (this.e.feed.children.length > 6) this.e.feed.firstChild.remove();
     setTimeout(() => { row.classList.add('gone'); setTimeout(() => row.remove(), 400); }, 7000);
@@ -109,7 +109,13 @@ export class RoyaleHud {
   struck(from) { let a = this.arrows.find((x) => x.life <= 0); if (!a && this.arrows.length < 4) { a = { el: h('i') }; this.e.arrows.append(a.el); this.arrows.push(a); } a ??= this.arrows[0]; Object.assign(a, { x: from.x, z: from.z, life: 1.3 }); }
   pain(amount) { this.painNow = Math.min(1, this.painNow + amount / 60); }
   target(thing) { this.shot = thing; this.objectTime = 1.6; }
-  over(won) { const { e } = this; e.news.classList.remove('on'); e.over.hidden = false; e.over.className = `over ${won ? 'won' : 'lost'}`; e.over.replaceChildren(h('strong', won ? '#1 Victory' : 'Eliminated'), h('span', won ? 'Last one standing' : 'Better luck next drop')); }
+  over(won) {
+    const { e, mode } = this, objective = mode.match?.mode.objective;
+    e.news.classList.remove('on'); e.over.hidden = false; e.over.className = `over ${won ? 'won' : 'lost'}`;
+    const title = objective ? (won ? objective === 'rally' ? 'Rally finished' : 'Objective complete' : 'Round over') : won ? '#1 Victory' : 'Eliminated';
+    const detail = objective ? (won ? 'You won the objective round' : 'Better luck next round') : won ? 'Last one standing' : 'Better luck next drop';
+    e.over.replaceChildren(h('strong', title), h('span', detail));
+  }
 
   /* ---- Panels ---- */
   panel(name) { const { e } = this; e.big.hidden = name !== 'map'; e.bag.hidden = name !== 'bag'; if (name === 'bag') this.#bag(); if (name === 'map') this.mapSlow = 0; }
@@ -164,6 +170,7 @@ export class RoyaleHud {
     if (s.marker) want.push([s.marker.x, s.marker.y + 3, s.marker.z, 'marker', `${d(s.marker)} m`]);
     for (const p of s.pings) want.push([p.x, p.y + 0.4, p.z, p.enemy ? 'marker enemy' : 'marker', p.enemy ? `Enemy, ${d(p)} m` : `${d(p)} m`]);
     if (match.phase !== 'wait') for (const m of this.mates) if (!m.p.out && !m.p.aboard) want.push([m.p.position.x, m.p.position.y + 2.3, m.p.position.z, m.p.knocked ? 'mate knocked' : 'mate', m.p.knocked ? `${m.p.name} needs help` : m.p.name]);
+    for (const marker of match.objective?.markers(player) ?? []) want.push(marker);
     for (const c of match.supplies) if (c.falling || !c.open) want.push([c.x, c.y + 2, c.z, 'supply', `${d(c)} m`]);
     for (const c of match.cards) if (c.team === player.team) want.push([c.x, c.y + 1.4, c.z, 'marker', `${c.player.name}'s card, ${Math.ceil(c.until - match.time)} s`]);
     // How long the loot of the fallen stays, over each pile.
@@ -178,13 +185,13 @@ export class RoyaleHud {
   #slowly(s, deg) {
     const { e } = this, { match, player, subject } = s, { storm } = match, { health, inventory, weapon } = subject;
     set(e.degrees, Math.round(deg) % 360);
-    const waiting = match.phase === 'wait';
-    set(e.timer, waiting ? clock(match.clock) : storm.done ? '0:00' : clock(storm.clock)); e.timer.parentElement.classList.toggle('moving', !waiting && storm.state === 'shrink');
+    const waiting = match.phase === 'wait', objective = match.objective;
+    set(e.timer, waiting ? clock(match.clock) : objective ? clock(objective.timeLeft) : storm.done ? '0:00' : clock(storm.clock)); e.timer.parentElement.classList.toggle('moving', !waiting && !objective && storm.state === 'shrink');
     set(e.left, match.living.length); set(e.elims, player.score.elims);
     const teams = match.mode.team > 1 ? `, ${match.teamsLeft} teams` : '';
-    set(e.leftText, waiting ? 'Match starts soon' : `${match.living.length} ${match.living.length === 1 ? 'player' : 'players'} left${teams.replace(/\b1 teams/, '1 team')}`);
+    set(e.leftText, waiting ? 'Match starts soon' : objective ? objective.status(player) : `${match.living.length} ${match.living.length === 1 ? 'player' : 'players'} left${teams.replace(/\b1 teams/, '1 team')}`);
     e.fps.hidden = !settings.showFps; if (settings.showFps) set(e.fps, `${Math.round(1000 / this.mode.app.loop.frameMs)} fps`);
-    e.stormy.style.opacity = !waiting && !player.aboard && storm.beyond(subject.position) > 0 ? 1 : 0;
+    e.stormy.style.opacity = !waiting && !objective && !player.aboard && storm.beyond(subject.position) > 0 ? 1 : 0;
     e.health.style.transform = `scaleX(${health.now / 100})`; e.shield.style.transform = `scaleX(${health.armor / 100})`;
     set(e.healthN, Math.ceil(health.now)); set(e.shieldN, Math.ceil(health.armor)); e.vitals.classList.toggle('low', health.now < 30); e.vitals.classList.toggle('knocked', subject.knocked);
     for (const m of this.mates) { m.bar.style.transform = `scaleX(${m.p.out ? 0 : m.p.health.now / 100})`; m.blue.style.transform = `scaleX(${m.p.out ? 0 : m.p.health.armor / 100})`; set(m.kind, m.p.person ? (m.p.friend ? 'Friend' : 'Teammate') : 'Bot teammate'); m.root.className = `mate ${m.p.out ? 'out' : m.p.knocked ? 'knocked' : ''}`; }

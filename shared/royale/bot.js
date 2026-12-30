@@ -120,7 +120,10 @@ export class Bot {
   /** Weaker bots do not gang up on a person. */
   #crowded(o) { let n = 0; for (const b of this.match.living) if (b.brain && b !== this.player && b.brain.foe === o && b.brain.age < 3) n++; return n >= 1 + Math.floor(this.skill * 4); }
 
-  get armed() { return this.player.inventory.slots.some((s) => s?.kind === 'gun' && (s.ammo > 0 || this.player.inventory.ammo[guns.types[s.type].ammo] > 0)); }
+  get armed() {
+    const { player } = this, endless = player.weapon.reserve === null;
+    return player.inventory.slots.some((s) => s?.kind === 'gun' && (s.ammo > 0 || endless || player.inventory.ammo[guns.types[s.type].ammo] > 0));
+  }
 
   /** How much would I like this item? 0 means leave it. */
   #value(item) {
@@ -148,7 +151,9 @@ export class Bot {
   }
 
   #findLoot() {
-    const { match, player, boss } = this, p = player.position, reach = this.armed ? 34 : 70, near = boss && !boss.aboard && boss.state !== 'dive' && boss.state !== 'glide' ? boss.position : null;
+    const { match, player, boss } = this;
+    if (match.mode.lockedInventory || match.objective) return null;
+    const p = player.position, reach = this.armed ? 34 : 70, near = boss && !boss.aboard && boss.state !== 'dive' && boss.state !== 'glide' ? boss.position : null;
     let best = null, score = 0;
     const offer = (kind, t, value) => { const d = flat(t, p); if (match.storm.beyond(t) > -4) return; if (near && (flat(t, near) > (this.armed ? 32 : 60) || (flat(t, near) < 5 && (kind === 'chest' || this.armed)))) return; /* Stay with your person, and leave them what is at their feet. */ const s = value / (6 + d); if (s > score) { score = s; best = { kind, t }; } };
     for (const d of match.ground.near(p.x, p.z, reach)) if (!this.skip.has(d.id) && Math.abs(d.y - match.nav.height(d.x, d.z)) < 1) { const v = this.#value(d.item); if (v) offer('item', d, v); }
@@ -184,6 +189,17 @@ export class Bot {
     return v ? this.#go('vehicle', v.x, v.z, v) : false;
   }
 
+  /** Follow a cached walking-grid route with the vehicle, rather than driving through a ridge. */
+  #rallyRoute(goal, vehicle) {
+    const { match, player } = this, state = player.objective, key = `${state?.next ?? 0}:${state?.lap ?? 0}:${match.vehicles.all.indexOf(vehicle)}`;
+    if (this.rallyRouteKey !== key || !this.rallyRoute || match.time > (this.rallyRouteUntil ?? 0)) {
+      const path = match.nav.path(player.position.x, player.position.z, goal.x, goal.z, 5000);
+      this.rallyRoute = path.length ? path : [goal]; this.rallyRouteKey = key; this.rallyRouteUntil = match.time + 12;
+    }
+    while (this.rallyRoute.length > 1 && flat(this.rallyRoute[0], player.position) < 10) this.rallyRoute.shift();
+    return this.rallyRoute[0] ?? goal;
+  }
+
   /** Drive with the same gas, steering and brake commands a person uses. */
   #ride(dt) {
     const { match, player, command: c } = this, v = player.vehicle;
@@ -193,9 +209,11 @@ export class Bot {
       if (v.broken || !v.riders.length || this.leaveVehicle) this.leaveVehicle = true;
       return c;
     }
-    const p = player.position, now = match.time, late = this.#late, next = match.storm.next;
-    let goal = this.vehicleGoal;
-    if (late || !goal || now > goal.until) {
+    const p = player.position, now = match.time, late = this.#late, next = match.storm.next, rally = match.objective?.type === 'rally';
+    let goal = rally ? match.objective.vehicleGoal(this) : this.vehicleGoal;
+    if (rally && !goal) goal = { x: p.x, z: p.z, kind: 'rally', until: Infinity };
+    if (rally) this.vehicleGoal = goal;
+    if (!rally && (late || !goal || now > goal.until)) {
       if (late) {
         const a = Math.atan2(p.z - next.z, p.x - next.x) + this.#turn * 0.45, r = Math.max(0, next.radius * 0.42);
         const to = match.nav.nearest(next.x + Math.cos(a) * r, next.z + Math.sin(a) * r, 20) ?? next;
@@ -206,19 +224,22 @@ export class Bot {
       }
       this.vehicleGoal = goal;
     }
+    const target = rally ? this.#rallyRoute(goal, v) : goal;
     // If the wheels are not making progress, back up briefly instead of pushing through a wall forever.
     if (!this.vehicleLast || now - this.vehicleLast.at > 0.75) {
       const moved = this.vehicleLast ? Math.hypot(v.x - this.vehicleLast.x, v.z - this.vehicleLast.z) : 99;
-      if (Math.abs(v.speed) > 2 && moved < 0.35) this.vehicleStuck += 0.75; else this.vehicleStuck = Math.max(0, this.vehicleStuck - 0.4);
+      // A car pinned against scenery has zero speed too. In a rally, a stationary car with a goal
+      // is stuck even when the old speed-based test would never start a recovery manoeuvre.
+      if (moved < 0.12 && (Math.abs(v.speed) > 0.2 || rally)) this.vehicleStuck += 0.75; else this.vehicleStuck = Math.max(0, this.vehicleStuck - 0.4);
       this.vehicleLast = { x: v.x, z: v.z, at: now };
-      if (this.vehicleStuck > 1.1 && now >= (this.vehicleReverseUntil ?? 0)) this.vehicleReverseUntil = now + 0.9;
+      if (this.vehicleStuck > 1.1 && now >= (this.vehicleReverseUntil ?? 0)) { this.vehicleReverseUntil = now + 1.1; this.vehicleStuck = 0.8; }
       if (this.vehicleStuck > 4) { this.leaveVehicle = true; this.vehicleCooldown = now + 15; this.vehicleGoal = null; }
     }
-    const reversing = now < (this.vehicleReverseUntil ?? 0), d = flat(goal, p), desired = Math.atan2(goal.x - p.x, goal.z - p.z), off = angleTo(v.yaw, desired);
+    const reversing = now < (this.vehicleReverseUntil ?? 0), d = flat(target, p), desired = Math.atan2(target.x - p.x, target.z - p.z), off = angleTo(v.yaw, desired);
     let gas = d < 14 ? 0.18 : d < 35 ? 0.48 : 1, brake = false;
     if (reversing) { gas = -0.7; brake = false; } else if (Math.abs(off) > 1.25 && Math.abs(v.speed) > 4) { gas = 0; brake = true; } else if (Math.abs(off) > 0.72 && Math.abs(v.speed) > 5) { gas = 0.12; brake = true; }
     const direction = Math.sign(gas || v.speed || 1), steer = clamp(-off * 1.8 * direction, -1, 1);
-    const arrived = goal.kind === 'roam' ? d < 18 : match.storm.beyond(p) < -8 && d < Math.max(10, next.radius * 0.65);
+    const arrived = rally ? false : goal.kind === 'roam' ? d < 18 : match.storm.beyond(p) < -8 && d < Math.max(10, next.radius * 0.65);
     c.yaw = desired; c.pitch = 0; c.moveX = steer; c.moveZ = gas; c.jump = brake; c.sprint = c.crouch = c.fire = c.reload = c.aim = false;
     if (arrived || this.leaveVehicle || (v.hp < v.most * 0.18 && this.skill < 0.55)) {
       c.use = true; this.leaveVehicle = false; this.vehicleGoal = null; this.vehicleCooldown = now + 8; this.vehicleStuck = 0; this.path = []; this.goal = null; this.goalKind = ''; this.think = 0;
@@ -236,6 +257,7 @@ export class Bot {
 
   /** The storm has me, or will before I can walk to the next circle. */
   get #late() {
+    if (this.match.objective) return false;
     const { match: { storm }, player: { position: p } } = this, { next } = storm, left = Math.hypot(p.x - next.x, p.z - next.z) - next.radius, wait = storm.state === 'wait' ? storm.clock : 0;
     return storm.beyond(p) > -6 || (left > 0 && left / 5 > wait - 6);
   }
@@ -261,7 +283,32 @@ export class Bot {
     ['go hunting', (b) => b.#roam()],
   ];
 
-  #plan() { for (const [name, act] of Bot.priorities) if (act(this)) { this.doing = name; return; } }
+  #plan() {
+    if (this.match.objective) { this.#objectivePlan(); return; }
+    for (const [name, act] of Bot.priorities) if (act(this)) { this.doing = name; return; }
+  }
+
+  /** Objective modes replace royale loot, storm and team priorities with their own goal. */
+  #objectivePlan() {
+    const { match, player } = this, objective = match.objective;
+    this.doing = objective.type;
+    if (objective.type === 'rally') {
+      const goal = objective.plan(this);
+      if (goal) return this.#go(goal.kind, goal.x, goal.z, goal.extra);
+      this.goal = null; this.path = []; return true;
+    }
+    if (objective.type === 'beacon') {
+      if (this.known && this.age < 1.5 && this.armed && flat(this.known, player.position) < 24) return this.#fight(true);
+      const goal = objective.plan(this);
+      return goal ? this.#go('beacon', goal.x, goal.z, goal.extra) : false;
+    }
+    if (objective.type === 'gunGame') {
+      if (this.known && this.age < 2 && this.armed) return this.#fight(false);
+      const foe = match.living.filter((o) => o !== player && o.team !== player.team && !o.safe).sort((a, b) => flat(a.position, player.position) - flat(b.position, player.position))[0];
+      return foe ? this.#go('hunt', foe.position.x, foe.position.z, foe) : false;
+    }
+    return false;
+  }
 
   /** Close in to the range my gun likes and shoot. Without a gun: snatch one, swing the pickaxe, or get away. */
   #fight(near) {
@@ -441,7 +488,7 @@ export class Bot {
     if (this.goalKind === 'harvest' && !this.known) { if (v.active) match.select(player, 0); return false; }
     const d = this.known ? flat(this.known, player.position) : 25;
     let best = 0, score = -1;
-    v.slots.forEach((s, i) => { if (s?.kind !== 'gun') return; const g = guns.types[s.type]; if (!s.ammo && !v.ammo[g.ammo]) return; const fit = WANT[g.class] + s.rarity * 0.5 - Math.abs(Math.log(d / RANGE[g.class])) * 2.6 + (s.ammo ? 0.8 : 0) + (v.active === i + 1 ? 0.7 : 0) + 10; if (fit > score) { score = fit; best = i + 1; } });
+    v.slots.forEach((s, i) => { if (s?.kind !== 'gun') return; const g = guns.types[s.type]; if (!s.ammo && !v.ammo[g.ammo] && player.weapon.reserve !== null) return; const fit = WANT[g.class] + s.rarity * 0.5 - Math.abs(Math.log(d / RANGE[g.class])) * 2.6 + (s.ammo ? 0.8 : 0) + (v.active === i + 1 ? 0.7 : 0) + 10; if (fit > score) { score = fit; best = i + 1; } });
     if (best !== v.active) match.select(player, best);
     return false;
   }

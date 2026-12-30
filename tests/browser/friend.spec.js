@@ -224,6 +224,30 @@ test('battle royale: press Play, get matched with a party and a stranger, and pl
   for (const s of all) await s.context.close();
 });
 
+test('objective queue: two clients start Gun Game and replicate an unlock', async ({ browser }) => {
+  test.setTimeout(240_000);
+  const a = await seat(browser, 'Ada'), b = await seat(browser, 'Ben');
+  await home(a); await home(b); await pick(a, 'gunGame'); await pick(b, 'gunGame');
+  await a.page.locator('#play').click(); await b.page.locator('#play').click();
+  for (const { page } of [a, b]) await expect.poll(() => get(page, () => window.webnite.match?.modeId === 'gunGame' && window.webnite.mode.live && window.webnite.match.phase === 'play'), { timeout: 120000 }).toBe(true);
+  const hosts = await Promise.all([a, b].map(({ page }) => get(page, () => window.webnite.mode.online.host)));
+  expect(hosts.filter(Boolean)).toHaveLength(1);
+  const host = hosts[0] ? a : b, other = hosts[0] ? b : a;
+  const { killerIndex, victimIndex } = await host.page.evaluate(() => {
+    const { match, player } = window.webnite, killerIndex = match.players.indexOf(player), victim = match.players.find((p) => p.brain && p !== player), victimIndex = match.players.indexOf(victim);
+    victim.hurt(10000, { from: player, pierce: true, how: 'pistol' });
+    return { killerIndex, victimIndex };
+  });
+  for (const { page } of [a, b]) {
+    await expect.poll(() => page.evaluate((i) => window.webnite.match.players[i].objective.stage, killerIndex), { timeout: 60000 }).toBe(1);
+    await expect.poll(() => page.evaluate((i) => window.webnite.match.players[i].out, victimIndex), { timeout: 60000 }).toBe(false);
+  }
+  expect(await get(host.page, () => window.webnite.match.players.length)).toBe(12);
+  expect(await get(other.page, () => window.webnite.match.players.length)).toBe(12);
+  expect([...a.problems, ...b.problems]).toEqual([]);
+  await a.context.close(); await b.context.close();
+});
+
 test('battle royale: an invite link joins the party, and an empty queue or no server means bots', async ({ browser }) => {
   test.setTimeout(400_000);
   const a = await seat(browser, 'Ada'), b = await seat(browser, 'Ben');

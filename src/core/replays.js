@@ -5,7 +5,8 @@ const q = (value, scale = 10) => Math.round((Number.isFinite(value) ? value : 0)
 const target = (storage) => storage ?? (typeof localStorage !== 'undefined' ? localStorage : null);
 const finite = (value) => typeof value === 'number' && Number.isFinite(value);
 const packedPlayer = (p) => Array.isArray(p) && p.length >= 8 && p.slice(0, 8).every(finite);
-const snapshot = (frame) => frame && finite(frame.t) && Array.isArray(frame.p) && frame.p.every(packedPlayer) && Array.isArray(frame.s) && frame.s.length === 7 && frame.s.every(finite);
+const objectiveState = (value) => value == null || value && typeof value === 'object' && !Array.isArray(value) && Array.isArray(value.players) && value.players.every((p) => p && typeof p === 'object' && !Array.isArray(p));
+const snapshot = (frame) => frame && finite(frame.t) && Array.isArray(frame.p) && frame.p.every(packedPlayer) && Array.isArray(frame.s) && frame.s.length === 7 && frame.s.every(finite) && objectiveState(frame.o);
 const event = (value) => Array.isArray(value) && value.length >= 2 && finite(value[0]) && typeof value[1] === 'string';
 const framesOf = (replay) => {
   const frames = replay?.snapshots;
@@ -15,7 +16,7 @@ const framesOf = (replay) => {
 /** Keep a save only when all of the data needed by the player has the expected shape. */
 function cleanReplay(replay) {
   const basic = replay && typeof replay === 'object' && typeof replay.id === 'string' && Array.isArray(replay.players) && replay.players.every((p) => p && typeof p === 'object' && !Array.isArray(p)) && Array.isArray(replay.snapshots);
-  if (!basic || replay.snapshots.length > 0 && !framesOf(replay).length) return null;
+  if (!basic || !objectiveState(replay.objective) || replay.snapshots.length > 0 && !framesOf(replay).length) return null;
   const events = replay.events == null ? [] : replay.events;
   if (!Array.isArray(events) || !events.every(event)) return null;
   return { ...replay, events };
@@ -61,10 +62,14 @@ export class ReplayRecorder {
     this.id = `${now.toString(36)}-${Math.random().toString(36).slice(2, 8)}`; this.at = now;
     this.players = match.players.map((p) => ({ id: p.id, name: p.name, team: p.team, me: p === player }));
     this.snapshots = []; this.events = []; this.off = []; this.last = -Infinity; this.result = null;
+    this.objective = match.objective ? {
+      ...match.objective.snapshot(),
+      points: (match.objective.viewMarkers?.() ?? []).map((point, i) => ({ x: point.x, y: point.y, z: point.z, r: point.r ?? 0, color: point.color ?? '#51B7FF', kind: point.kind ?? 'objective', id: point.id ?? i })),
+    } : null;
   }
 
   start() {
-    for (const name of ['eliminated', 'chestOpened', 'built', 'thingBroke', 'vehicleBroke', 'stormMoving', 'matchOver', 'playerRevived', 'relaunched', 'supplyLanded', 'playerHurt']) {
+    for (const name of ['eliminated', 'chestOpened', 'built', 'thingBroke', 'vehicleBroke', 'stormMoving', 'matchOver', 'playerRevived', 'relaunched', 'supplyLanded', 'playerHurt', 'beaconCaptured', 'rallyCheckpoint', 'rallyFinished', 'respawned']) {
       this.off.push(this.match.events.on(name, (event) => this.#event(name, event)));
     }
     this.capture(true);
@@ -75,13 +80,17 @@ export class ReplayRecorder {
   #event(name, event) {
     if (this.events.length >= MAX_EVENTS) return;
     const at = q(this.match.time), index = (p) => this.#index(p), add = (...data) => this.events.push([at, ...data]);
-    if (name === 'eliminated') add('out', index(event.player), index(event.by), String(event.how ?? 'fell'), q(event.distance ?? 0), event.head ? 1 : 0);
+    if (name === 'eliminated') add('out', index(event.player), index(event.by), String(event.how ?? 'fell'), q(event.distance ?? 0), event.head ? 1 : 0, event.objective ? 1 : 0, q(event.respawnAt ?? 0));
     else if (name === 'chestOpened') add('chest', index(event.player));
     else if (name === 'built') add('build', index(event.player));
     else if (name === 'thingBroke') add('break', event.thing?.index ?? -1);
     else if (name === 'vehicleBroke') add('vehicleBreak', event.vehicle?.index ?? -1);
     else if (name === 'stormMoving') add('storm', event.phase ?? 0);
-    else if (name === 'matchOver') add('over');
+    else if (name === 'matchOver') add('over', String(event.reason ?? ''));
+    else if (name === 'beaconCaptured') add('beacon', index(event.player), event.beacon?.id ?? -1);
+    else if (name === 'rallyCheckpoint') add('checkpoint', index(event.player), event.checkpoint ?? 0, event.lap ?? 0);
+    else if (name === 'rallyFinished') add('finish', index(event.player), q(event.player?.objective?.finishTime ?? 0));
+    else if (name === 'respawned') add('respawn', index(event.player));
     else if (name === 'playerRevived' || name === 'relaunched') add('revive', index(event.player));
     else if (name === 'supplyLanded') add('supply', String(event.crate?.id ?? ''));
     else if (name === 'playerHurt' && (event.player === this.player || event.from === this.player)) add('hurt', index(event.player), index(event.from), q(event.taken ?? 0), event.head ? 1 : 0);
@@ -99,7 +108,9 @@ export class ReplayRecorder {
       return [this.#index(p), q(p.position.x), q(p.position.y), q(p.position.z), q(p.yaw, 100), flags, q(p.health?.now ?? 0), q(p.health?.armor ?? 0)];
     });
     const storm = match.storm, next = storm.next ?? storm;
-    this.snapshots.push({ t: q(match.time), p: pack, s: [q(storm.x, 1), q(storm.z, 1), q(storm.radius, 1), q(next.x, 1), q(next.z, 1), q(next.radius, 1), storm.phase ?? 0] });
+    const frame = { t: q(match.time), p: pack, s: [q(storm.x, 1), q(storm.z, 1), q(storm.radius, 1), q(next.x, 1), q(next.z, 1), q(next.radius, 1), storm.phase ?? 0] };
+    if (match.objective) frame.o = match.objective.snapshot();
+    this.snapshots.push(frame);
     // Keep the whole match when possible, but thin old frames instead of growing storage without bound.
     if (this.snapshots.length > MAX_SNAPSHOTS) {
       const last = this.snapshots.at(-1), stride = Math.ceil(this.snapshots.length / MAX_SNAPSHOTS);
@@ -117,7 +128,7 @@ export class ReplayRecorder {
 
   dispose() { for (const off of this.off.splice(0)) off(); }
   toJSON() {
-    return { version: 1, id: this.id, at: this.at, mode: this.mode, seed: this.match.seed, online: this.online, players: this.players, snapshots: this.snapshots, events: this.events, result: this.result };
+    return { version: 1, id: this.id, at: this.at, mode: this.mode, seed: this.match.seed, online: this.online, players: this.players, snapshots: this.snapshots, events: this.events, result: this.result, ...(this.objective ? { objective: this.objective } : {}) };
   }
 }
 
@@ -136,7 +147,9 @@ export function sampleReplay(replay, time) {
     players.push({ index: id, x: mix(1), y: mix(2), z: mix(3), yaw: mix(4, 100), flags: (x ?? y)[5], health: mix(6), shield: mix(7) });
   }
   const s = a.s.map((v, i) => i === 6 ? v : v + ((b.s[i] ?? v) - v) * k);
-  return { t: seconds, players, storm: { x: s[0], z: s[1], radius: s[2], next: { x: s[3], z: s[4], radius: s[5] }, phase: s[6] } };
+  const sampled = (k < 0.5 ? a.o : b.o) ?? a.o ?? b.o ?? replay.objective ?? null;
+  const objective = sampled ? { ...sampled, points: replay.objective?.points ?? sampled.points ?? [] } : null;
+  return { t: seconds, players, storm: { x: s[0], z: s[1], radius: s[2], next: { x: s[3], z: s[4], radius: s[5] }, phase: s[6] }, objective };
 }
 
 export function replayDuration(replay) { const frames = framesOf(replay); return Math.max(0, (frames.at(-1)?.t ?? 0) / 10); }

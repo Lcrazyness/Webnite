@@ -36,6 +36,30 @@ describe('local replays', () => {
     expect(replayDuration(replay)).toBe(2);
   });
 
+  it('keeps optional objective state and objective events in recordings', () => {
+    const player = { id: 'you', name: 'You', team: 0, position: { x: 0, y: 0, z: 0 }, yaw: 0 };
+    let completed = 0;
+    const match = {
+      players: [player], seed: 1, time: 0, events: new Events(),
+      storm: { x: 0, z: 0, radius: 100, phase: 0, next: { x: 10, z: 10, radius: 50 } },
+      objective: {
+        snapshot: () => ({ type: 'rally', elapsed: match.time, players: [{ completed }], respawns: [] }),
+        viewMarkers: () => [{ x: 20, y: 2, z: 30, r: 9, color: '#51B7FF', kind: 'checkpoint' }],
+      },
+    };
+    const recorder = new ReplayRecorder({ match, player, mode: 'rally', now: 1 }).start();
+    completed = 1; match.time = 1;
+    match.events.emit('rallyCheckpoint', { player, checkpoint: 1, lap: 0 });
+    recorder.capture(true);
+    const saved = recorder.toJSON();
+    expect(saved.objective.points[0]).toMatchObject({ x: 20, kind: 'checkpoint' });
+    expect(saved.snapshots[0].o.players[0].completed).toBe(0);
+    expect(saved.snapshots[1].o.players[0].completed).toBe(1);
+    expect(saved.events).toContainEqual([10, 'checkpoint', 0, 1, 0]);
+    expect(sampleReplay(saved, 1).objective.players[0].completed).toBe(1);
+    recorder.dispose();
+  });
+
   it('selects the right interval when a recording has several frames', () => {
     const frame = (t, x) => ({ t, p: [[0, x, 20, 0, 0, 0, 1000, 0]], s: [0, 0, 100, 10, 10, 50, 0] });
     const replay = { snapshots: [frame(0, 0), frame(10, 100), frame(20, 200)] };

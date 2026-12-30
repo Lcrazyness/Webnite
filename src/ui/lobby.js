@@ -29,6 +29,9 @@ export const MODES = {
   duos: { name: 'Duos', text: 'Online. Teams of two', art: ['#1D7A5C', '#4FD18B', '#EFFFA8'], group: 'Battle royale' },
   trios: { name: 'Trios', text: 'Online. Teams of three', art: ['#8A3FC0', '#D877E8', '#FFD6F2'], group: 'Battle royale' },
   squads: { name: 'Squads', text: 'Online. Teams of four', art: ['#C2452E', '#FF9A4D', '#FFE9A8'], group: 'Battle royale' },
+  gunGame: { name: 'Gun Game', text: 'Eliminate rivals to unlock every weapon', art: ['#7A2B2B', '#E8743A', '#FFE9A8'], group: 'Island modes' },
+  beacon: { name: 'Capture the Beacon', text: 'Capture and hold control points for points', art: ['#14566B', '#3FB6C9', '#FFE1A6'], group: 'Island modes' },
+  rally: { name: 'Vehicle Rally', text: 'Race through vehicle checkpoints', art: ['#1E6B4A', '#6BCF8E', '#F3FFC8'], group: 'Island modes' },
   ranked: { name: 'Ranked Solo', text: 'Against bots only, with your rank at stake', art: ['#6A3A12', '#E8A93A', '#FFF1B8'], group: 'Battle royale' },
   casual: { name: 'Duel', text: 'One bot, best of three rounds', art: ['#14566B', '#3FB6C9', '#FFE1A6'], group: 'Harbor' },
   rankedDuel: { name: 'Ranked duel', text: 'One bot, with your rank at stake', art: ['#5A2A6B', '#C36AC9', '#FFD9A6'], group: 'Harbor' },
@@ -45,7 +48,8 @@ const NEWS = [
   { title: 'Fresh stock every day', text: 'Spend the Cogs you earn. No real money anywhere.', go: 'shop', art: ['#5A1B3C', '#E8653A', '#FFD27A'] },
 ];
 /** Modes that look for other players when you press Play. */
-const QUEUED = ['solo', 'duos', 'trios', 'squads'], PLACES = 100;
+const QUEUED = ['solo', 'duos', 'trios', 'squads', 'gunGame', 'beacon', 'rally'];
+export const placesOf = (mode) => royale.modes[mode]?.players ?? 100;
 let news = 0, choosing = false;
 
 export class Lobby {
@@ -113,12 +117,13 @@ export class Lobby {
     if (QUEUED.includes(settings.mode) && globalThis.location?.protocol !== 'file:') { room.search({ mode: settings.mode, noBuild: settings.noBuild }); play('play', { bus: 'interface' }); this.body.querySelector('#cancel')?.focus(); return; }
     const royaleMode = !!royale.modes[settings.mode];
     if (!royaleMode) return this.app.launch(this.options());
-    this.finding = { n: 1 }; this.draw(); play('play', { bus: 'interface' });
+    const places = placesOf(settings.mode);
+    this.finding = { n: 1, places }; this.draw(); play('play', { bus: 'interface' });
     this.body.querySelector('#cancel')?.focus();
     this.finding.timer = setInterval(() => {
-      const f = this.finding; f.n = Math.min(100, f.n + 3 + Math.floor(Math.random() * 6));
-      const el = this.body.querySelector('#found'); if (el) el.textContent = `${f.n} of 100`;
-      if (f.n >= 100) { clearInterval(f.timer); this.finding = null; this.app.launch(this.options()); }
+      const f = this.finding; f.n = Math.min(f.places, f.n + 3 + Math.floor(Math.random() * 6));
+      const el = this.body.querySelector('#found'); if (el) el.textContent = `${f.n} of ${f.places}`;
+      if (f.n >= f.places) { clearInterval(f.timer); this.finding = null; this.app.launch(this.options()); }
     }, 70);
   }
   cancel() { if (!this.finding) { const { room } = this.app; if (room.seek || room.queue) room.search(null); return; } clearInterval(this.finding.timer); this.finding = null; if (!this.root.hidden) this.draw(); }
@@ -135,10 +140,10 @@ export class Lobby {
 const leftOf = (q) => { const s = Math.ceil((q.until - performance.now()) / 1000); return s > 0 ? `Starts in ${s} s. Bots take the empty places` : 'Starting'; };
 
 /** Looking for a match: how far the queue is. */
-function searching({ room, lobby }, m) {
-  const { queue: q } = room, found = !!room.island;
+function searching({ room, lobby }, mode) {
+  const { queue: q } = room, found = !!room.island, m = MODES[mode], places = placesOf(mode);
   return h('div.finding', h('b', found ? 'Match found' : room.status === 'waking' ? 'Waking the server' : q ? `Finding ${m.name}` : 'Connecting'),
-    q ? h('span', { id: 'queued', role: 'status' }, `${q.n} of ${PLACES}`) : null,
+    q ? h('span', { id: 'queued', role: 'status' }, `${q.n} of ${places}`) : null,
     h('small', { id: 'queue-left' }, found ? 'Getting everyone together' : q ? leftOf(q) : room.status === 'waking' ? 'Nobody played for a while, so this can take a minute' : ''),
     found ? null : h('button.btn', { id: 'cancel', onclick: () => lobby.cancel() }, room.host || !room.open ? 'Cancel' : 'Not ready'),
     !found && !room.open && !room.mates.length ? h('button.btn', { id: 'bots-now', onclick: () => { const o = room.seek; room.leave(); lobby.app.launch({ kind: 'royale', ...o }); } }, 'Play against bots now') : null);
@@ -160,7 +165,7 @@ function playPage(ui) {
   const set = (key, v) => { settings[key] = v; saveSettings(); ui.refresh(); };
   if (choosing && !guest) {
     const tile = ([id, x]) => h(`button.mode${settings.mode === id ? '.on' : ''}`, { 'data-mode': id, 'data-first': settings.mode === id, style: { background: `linear-gradient(160deg, ${x.art[0]}, ${x.art[1]} 75%, ${x.art[2]} 140%)` }, onclick: () => { choosing = false; set('mode', id); ui.lobby.root.querySelector('#play')?.focus(); } }, icon(id, 'big'), h('b', x.name), h('span', x.text));
-    return h('div.page.modes', { 'aria-label': 'Choose a mode' }, h('header', h('h1', 'Choose a mode'), h('button.btn', { onclick: () => { choosing = false; ui.refresh(); } }, 'Back')), ['Battle royale', 'Harbor'].map((g) => [h('h2', g), h('div.tiles', Object.entries(MODES).filter(([, x]) => x.group === g).map(tile))]));
+    return h('div.page.modes', { 'aria-label': 'Choose a mode' }, h('header', h('h1', 'Choose a mode'), h('button.btn', { onclick: () => { choosing = false; ui.refresh(); } }, 'Back')), ['Battle royale', 'Island modes', 'Harbor'].map((g) => [h('h2', g), h('div.tiles', Object.entries(MODES).filter(([, x]) => x.group === g).map(tile))]));
   }
   const foes = Object.keys(SALVAGERS);
   const extra = guest ? null : settings.mode === 'casual' || settings.mode === 'rankedDuel' ? h('label.choice', h('span', 'Opponent'), h('select', { id: 'foe', onchange: (e) => set('foe', e.target.value) }, h('option', { value: 'any', selected: settings.foe === 'any' }, 'Surprise me'), foes.map((w) => h('option', { value: w, selected: settings.foe === w }, `${SALVAGERS[w]}, ${PEOPLE[w].style.toLowerCase()}`))))
@@ -173,8 +178,8 @@ function playPage(ui) {
   const p = profile.progress;
   return h('div.page.home', h('div.tags', tags),
     h('div.side', newsCard(ui)),
-    h('div.launch', lobby.finding ? h('div.finding', h('b', 'Filling the island'), h('span', { id: 'found', role: 'status' }, `${lobby.finding.n} of 100`), h('small', 'You and 99 bots'), h('button.btn', { id: 'cancel', onclick: () => lobby.cancel() }, 'Cancel'))
-      : room.searching ? searching(ui, m)
+    h('div.launch', lobby.finding ? h('div.finding', h('b', 'Filling the island'), h('span', { id: 'found', role: 'status' }, `${lobby.finding.n} of ${lobby.finding.places}`), h('small', `You and ${lobby.finding.places - 1} bots`), h('button.btn', { id: 'cancel', onclick: () => lobby.cancel() }, 'Cancel'))
+      : room.searching ? searching(ui, mode)
       : [h('h1', mode === 'ranked' ? 'Battle royale ranked' : m.group), h('p.skill', { id: 'play-note' }, ranked ? `${rank.name} ${rank.within}/${rank.size}. ` : '', problem || (guest ? `${room.person(room.lead).name} picks the mode` : queued ? 'Real players, bots fill the rest' : mode === 'online' ? 'Friends, bots, or another team' : mode === 'custom' ? 'Bots: as you set them' : `Bots: ${skill}`)), extra,
         h('button.modecard', { id: 'mode', title: m.text, disabled: guest, onclick: () => { choosing = true; ui.refresh(); lobby.body.querySelector('.mode.on')?.focus(); } }, icon(mode), h('b', m.name)),
         rules ? h('button.switch', { id: 'no-build', role: 'switch', 'data-action': 'no-build', disabled: guest, 'aria-checked': String(noBuild), title: 'Turn building off for everyone, in any battle royale mode', onclick: () => set('noBuild', !settings.noBuild) }, h('b', 'No build'), h('i')) : null,

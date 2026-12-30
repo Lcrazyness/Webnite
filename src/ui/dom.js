@@ -57,6 +57,11 @@ const P = {
   sliders: '<path d="M3 7h7v-2.500h3V7h8v2.500h-8V12h-3V9.500H3zM3 15.500h11V13h3v2.500h4V18h-4v2.500h-3V18H3z"/>',
   box: '<path d="M3 8.500l2-4h14l2 4V20H3zM10 11v3h4v-3z"/>', dice: '<path fill-rule="evenodd" d="M3 3h18v18H3zm4.500 3a1.500 1.500 0 1 0 0 3 1.500 1.500 0 0 0 0-3zm9 9a1.500 1.500 0 1 0 0 3 1.500 1.500 0 0 0 0-3zM12 10.500a1.500 1.500 0 1 0 0 3 1.500 1.500 0 0 0 0-3z"/>',
 };
+Object.assign(P, {
+  gunGame: P.bullet,
+  beacon: P.target,
+  rally: P.bolt,
+});
 export const icon = (name, cls = '') => { const s = document.createElement('span'); s.className = `icon ${cls}`; s.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true" fill="currentColor">${P[name] ?? P.star}</svg>`; return s; };
 export const clock = (s) => { s = Math.max(0, Math.ceil(s)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
 export const ordinal = (n) => `${n}${n % 100 > 10 && n % 100 < 14 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] ?? 'th'}`;

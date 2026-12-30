@@ -9,6 +9,13 @@ import { settings } from '../core/settings.js';
 
 const RAD = Math.PI / 180, SOUND = { pistol: 'pistol', smg: 'smg', ar: 'ar', shotgun: 'shotgun', sniper: 'sniper', explosive: 'explosive' }, to = new THREE.Vector3(), from = new THREE.Vector3();
 const HOW = { pickaxe: 'with a pickaxe', storm: 'in the storm', rocket: 'with a Depth Charger', 'bled out': '', 'team wiped': '', vehicle: 'with a vehicle', fell: 'by falling', '': '' };
+const MODE_INFO = {
+  gunGame: ['Gun Game', 'Each elimination unlocks the next weapon'],
+  beacon: ['Capture the Beacon', 'Stand in a control point to capture and hold it'],
+  rally: ['Vehicle Rally', 'Enter a vehicle and pass every checkpoint in order'],
+};
+const modeLabel = (id) => MODE_INFO[id]?.[0] ?? 'Island mode';
+const objectiveHelp = (id) => MODE_INFO[id]?.[1] ?? '';
 export const howText = (how) => HOW[how] ?? `with a ${guns.types[how]?.name ?? how}`;
 
 /** Listen to one match. The match is thrown away afterwards, and these listeners with it. */
@@ -64,15 +71,25 @@ export function hearMatch(mode) {
   events.on('spotted', ({ player: p, at }) => { if (!team(p) || player.out) return; play('ping', { bus: 'interface', volume: 0.7 }); mode.pings = mode.pings.slice(-2); mode.pings.push({ x: at.x, y: at.y + 1, z: at.z, life: 5, enemy: true }); hud.say(`${p.name}: Enemy spotted, ${Math.round(Math.hypot(at.x - player.position.x, at.z - player.position.z))} m`); });
   events.on('shared', ({ player: p, to, item }) => { if (to === player) { play('pickup'); hud.say(`${p.name} dropped you ${describe(item).name}`); } });
   events.on('playerRevived', ({ player: p }) => { if (team(p)) { play('healed'); hud.say(p === player ? 'You are back up' : `${p.name} is back up`); } });
-  events.on('eliminated', ({ player: p, by, how, distance, left }) => {
-    hud.feed({ by, player: p, how, word: 'eliminated', mine: by === player || team(p) });
+  events.on('eliminated', ({ player: p, by, how, distance, left, objective = false }) => {
+    hud.feed({ by, player: p, how, word: objective && !by ? 'respawn' : 'eliminated', mine: by === player || team(p) });
     const { x, y, z } = p.position;
     trails.ring(x, y + 0.3, z, 26, 0.5, { color: '#7FE6FF', size: 0.13, life: 1.4, tall: 1.6, vy: 2.6 });
-    if (p === player) { player.eliminatedBy = by && by !== player ? { name: by.name, health: Math.ceil(by.health.now), shield: Math.ceil(by.health.armor), how } : { name: null, how }; mode.app.input.release(); engine(null); if (match.living.some((o) => o.team === player.team)) { hud.announce('Eliminated', 'A teammate can bring your card to a reboot tower', 'bad'); mode.waitToWatch = 2.2; } } else if (by === player) { play('elim', { gap: 0.2 }); hud.announce(`${player.score.elims}`, `Eliminated ${p.name}${distance > 1 ? ` from ${Math.round(distance)} m` : ''}`, 'elim'); }
+    if (p === player && objective) { hud.announce('Respawning', 'Back in the objective round shortly', 'supply'); engine(null); mode.waitToWatch = 2.2; }
+    else if (p === player) { player.eliminatedBy = by && by !== player ? { name: by.name, health: Math.ceil(by.health.now), shield: Math.ceil(by.health.armor), how } : { name: null, how }; mode.app.input.release(); engine(null); if (match.living.some((o) => o.team === player.team)) { hud.announce('Eliminated', 'A teammate can bring your card to a reboot tower', 'bad'); mode.waitToWatch = 2.2; } }
+    else if (by === player) { play('elim', { gap: 0.2 }); hud.announce(`${player.score.elims}`, `Eliminated ${p.name}${objective ? ' · respawning' : ''}${distance > 1 ? ` from ${Math.round(distance)} m` : ''}`, 'elim'); }
     if (p !== player && by !== player && left && [50, 25, 10, 5].includes(left)) hud.say(`${left} players left`);
   });
-  events.on('teamOut', ({ team: t, place }) => { if (t === player.team) mode.finish(place); });
-  events.on('matchOver', ({ team: t }) => { if (t === player.team) mode.finish(1); });
+  events.on('teamOut', ({ team: t, place }) => { if (!match.mode.objective && t === player.team) mode.finish(place); });
+  events.on('matchOver', ({ team: t, winners }) => {
+    if (match.mode.objective) mode.finish(player.score.place || (winners?.includes(player) ? 1 : 2));
+    else if (t === player.team) mode.finish(1);
+  });
+  events.on('respawned', ({ player: p }) => { if (p === player) { mode.back(); mode.waitToWatch = 0; hud.announce('Back in the round', 'Your objective progress is kept', 'supply'); } });
+  events.on('modeStarted', ({ mode: id }) => hud.announce(modeLabel(id), objectiveHelp(id), 'supply'));
+  events.on('beaconCaptured', ({ player: p, beacon }) => { if (p === player) hud.announce('Beacon captured', `Beacon ${beacon.id + 1} is yours`, 'supply'); });
+  events.on('rallyCheckpoint', ({ player: p, checkpoint }) => { if (p === player) hud.say(`Checkpoint ${checkpoint} reached`); });
+  events.on('rallyFinished', ({ player: p }) => { if (p === player) hud.announce('Rally finished', 'Waiting for the results', 'supply'); });
 
   mine('pickedUp', ({ item }) => { play('pickup', { gap: 0.02 }); hud.picked(item); });
   mine('switched', () => play('empty', { volume: 0.6 }));
